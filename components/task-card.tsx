@@ -159,7 +159,7 @@ export const TaskCard = memo(function TaskCard({
               {task.due_time ? ` · ${task.due_time}` : ""}
             </span>
           )}
-          <TaskListBadge list={list} />
+          <TaskListBadge list={list} truncate={false} />
           {task.estimated_hours != null && (
             <span
               className="inline-flex items-center gap-1 text-[11px] text-muted tabular-nums"

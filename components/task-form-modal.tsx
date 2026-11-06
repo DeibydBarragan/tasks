@@ -536,7 +536,7 @@ export function TaskFormModal({
   );
 }
 
-export function TaskListBadge({ list, truncate = true }: { list: TaskList | null | undefined; truncate?: boolean }) {
+export function TaskListBadge({ list, truncate = false }: { list: TaskList | null | undefined; truncate?: boolean }) {
   if (!list) return null;
   return (
     <span className="inline-flex items-center gap-1 text-[11px] text-muted" title={list.name}>
@@ -545,7 +545,7 @@ export function TaskListBadge({ list, truncate = true }: { list: TaskList | null
         style={{ backgroundColor: list.color }}
       />
       <ListIcon icon={list.icon} size={12} />
-      <span className={truncate ? "truncate max-w-[120px]" : "break-words"}>{list.name}</span>
+      <span className={truncate ? "truncate max-w-[140px] sm:max-w-[220px]" : "break-words"}>{list.name}</span>
     </span>
   );
 }
