@@ -13,6 +13,7 @@ export function TaskToolbar({
   sort,
   onSort,
   searchPlaceholder,
+  hideCompletedToggle = false,
 }: {
   query: string;
   onQuery: (q: string) => void;
@@ -21,6 +22,7 @@ export function TaskToolbar({
   sort: SortOption;
   onSort: (s: SortOption) => void;
   searchPlaceholder?: string;
+  hideCompletedToggle?: boolean;
 }) {
   const { t } = useLang();
 
@@ -62,7 +64,7 @@ export function TaskToolbar({
 
       <div className="flex items-center gap-2">
         {/* Switch ver/ocultar completadas */}
-        <button
+        {!hideCompletedToggle && <button
           type="button"
           role="switch"
           aria-checked={showCompleted}
@@ -84,7 +86,7 @@ export function TaskToolbar({
               }`}
             />
           </span>
-        </button>
+        </button>}
 
         {/* Ordenación */}
         <div className="flex items-center gap-1.5 min-w-0">

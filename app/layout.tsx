@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Inter } from "next/font/google";
-import { Toast } from "@heroui/react";
+import { ToastProvider } from "@/components/toast-provider";
 import { cookies } from "next/headers";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import "./globals.css";
@@ -37,7 +37,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className={inter.className}>
         {children}
-        <Toast.Provider />
+        <ToastProvider />
         <ServiceWorkerRegister />
       </body>
     </html>

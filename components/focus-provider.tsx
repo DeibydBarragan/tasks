@@ -13,6 +13,8 @@ type Ctx = {
   refresh: () => Promise<void>;
   stopping: boolean;
   stop: () => Promise<void>;
+  compactMode: boolean;
+  setCompactMode: (value: boolean) => void;
 };
 
 const FocusCtx = createContext<Ctx>({
@@ -20,6 +22,8 @@ const FocusCtx = createContext<Ctx>({
   refresh: async () => {},
   stopping: false,
   stop: async () => {},
+  compactMode: false,
+  setCompactMode: () => {},
 });
 
 export function useFocus() {
@@ -39,6 +43,7 @@ export function formatElapsed(totalSeconds: number): string {
 export function FocusProvider({ children }: { children: React.ReactNode }) {
   const [active, setActive] = useState<ActiveFocus | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [compactMode, setCompactMode] = useState(false);
   const activeRef = useRef<ActiveFocus | null>(null);
 
   useEffect(() => {
@@ -86,7 +91,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <FocusCtx.Provider value={{ active, refresh, stopping, stop }}>
+    <FocusCtx.Provider value={{ active, refresh, stopping, stop, compactMode, setCompactMode }}>
       {children}
       <FocusPill />
     </FocusCtx.Provider>
@@ -95,7 +100,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
 
 /** Píldora flotante abajo-derecha visible en todas las secciones con timer. */
 function FocusPill() {
-  const { active, stopping, stop } = useFocus();
+  const { active, stopping, stop, compactMode } = useFocus();
   const { t } = useLang();
   const router = useRouter();
   const [elapsed, setElapsed] = useState(0);
@@ -121,7 +126,7 @@ function FocusPill() {
     };
   }, [active, elapsed]);
 
-  if (!active) return null;
+  if (!active || compactMode) return null;
   const color = active.list_color ?? "var(--accent)";
 
   return (

@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { orderRespectsSort } from "@/lib/task-filters";
 import { getLang } from "@/lib/i18n/server";
 import { buildTaskChains, findChainForTask } from "@/lib/chains";
+import { addDaysISO } from "@/lib/dates";
 import type { Task } from "@/lib/types";
 
 const TASK_PATHS = ["/hoy", "/proximos", "/tareas", "/eisenhower", "/calendario"];
@@ -412,6 +413,60 @@ export async function toggleTaskStatus(id: string) {
 
   revalidateTasks();
   return { completed: toCompleted, next };
+}
+
+export async function setTodayTaskStatus(id: string, completed: boolean, expectedCompletedAt?: string) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "auth" as const };
+  const completedAt = completed ? new Date().toISOString() : null;
+  let query = supabase.from("tasks").update({
+    status: completed ? "completed" : "pending",
+    completed_at: completedAt,
+    updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("user_id", user.id).eq("status", completed ? "pending" : "completed");
+  if (expectedCompletedAt) query = query.eq("completed_at", expectedCompletedAt);
+  const { data, error } = await query.select("id").maybeSingle();
+  if (error || !data) return { error: "saveFail" as const };
+  revalidateTasks();
+  return { completedAt };
+}
+
+export async function moveTodayTaskToTomorrow(id: string, today: string) {
+  if (!z.string().uuid().safeParse(id).success || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return { error: "saveFail" as const };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "auth" as const };
+  const { data, error } = await supabase.from("tasks")
+    .update({ due_date: addDaysISO(today, 1), updated_at: new Date().toISOString() })
+    .eq("id", id).eq("user_id", user.id).eq("status", "pending").eq("due_date", today)
+    .select("id").maybeSingle();
+  if (error || !data) return { error: "saveFail" as const };
+  revalidateTasks();
+  return {};
+}
+
+export async function setTodayChecklistItem(id: string, itemId: string, done: boolean) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "auth" as const };
+  const { data: task } = await supabase.from("tasks").select("checklist, updated_at, status")
+    .eq("id", id).eq("user_id", user.id).maybeSingle();
+  if (!task || task.status !== "pending") return { error: "saveFail" as const };
+  const items = (task.checklist ?? []) as { id: string; text: string; done: boolean }[];
+  if (!items.some((item) => item.id === itemId)) return { error: "saveFail" as const };
+  let update = supabase.from("tasks").update({
+    checklist: items.map((item) => item.id === itemId ? { ...item, done } : item),
+    updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("user_id", user.id).eq("status", "pending");
+  update = task.updated_at ? update.eq("updated_at", task.updated_at) : update.is("updated_at", null);
+  const { data, error } = await update.select("id").maybeSingle();
+  if (error || !data) {
+    revalidateTasks();
+    return { error: "saveFail" as const };
+  }
+  revalidateTasks();
+  return {};
 }
 
 /** Alterna un paso del checklist interno de una tarea. */

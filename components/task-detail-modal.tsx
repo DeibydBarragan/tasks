@@ -162,7 +162,7 @@ export function TaskDetailModal({
               </span>
               <div className="flex flex-col gap-1">
                 {items.map((it) => (
-                  <CheckRow key={it.id} taskId={task.id} item={it} done={task.status === "completed"} />
+                  <CheckRow key={it.id} taskId={task.id} item={it} done={done} />
                 ))}
               </div>
             </div>

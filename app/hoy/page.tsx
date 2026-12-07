@@ -18,7 +18,7 @@ export default async function HoyPage() {
       streak={streak}
       className="max-w-xl md:max-w-4xl lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[1536px]"
     >
-      <TodayClient lists={lists} tasks={tasks} today={today} />
+      <TodayClient lists={lists} tasks={tasks} today={today} userId={user.id} />
     </AppShell>
   );
 }

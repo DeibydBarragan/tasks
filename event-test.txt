@@ -1,0 +1,4 @@
+data: {"id":"evt_1042d31a0001Q6U1Tf8S6EAqRW","type":"server.connected","properties":{}}
+
+data: {"id":"evt_1042d58b7001W0wwPIGs6ZflN3","type":"server.heartbeat","properties":{}}
+

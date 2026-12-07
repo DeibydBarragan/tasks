@@ -31,6 +31,9 @@ export const TaskCard = memo(function TaskCard({
   nextTitle,
   extraActions,
   actionsLayout = "side",
+  hideFocusAction = false,
+  onToggleStatus,
+  statusPending = false,
 }: {
   task: Task;
   list: TaskList | null | undefined;
@@ -39,10 +42,14 @@ export const TaskCard = memo(function TaskCard({
   nextTitle?: string | null;
   extraActions?: React.ReactNode;
   actionsLayout?: "side" | "bottom";
+  hideFocusAction?: boolean;
+  onToggleStatus?: (task: Task) => void;
+  statusPending?: boolean;
 }) {
   const { lang, t } = useLang();
   const stacked = actionsLayout === "bottom";
-  const [done, setDone] = useState(task.status === "completed");
+  const [localDone, setDone] = useState(task.status === "completed");
+  const done = onToggleStatus ? task.status === "completed" : localDone;
   const [pending, startTransition] = useTransition();
   const [nextInfo, setNextInfo] = useState<{ id: string; title: string } | null>(null);
   const [showPipeline, setShowPipeline] = useState(false);
@@ -62,6 +69,10 @@ export const TaskCard = memo(function TaskCard({
   const isChained = Boolean(task.next_task_id || prevTask);
 
   function handleToggle() {
+    if (onToggleStatus) {
+      onToggleStatus(task);
+      return;
+    }
     const prev = done;
     setDone(!prev);
     startTransition(async () => {
@@ -88,7 +99,10 @@ export const TaskCard = memo(function TaskCard({
       aria-label={`${t.task.openDetail}: ${task.title}`}
       onClick={() => setDetailOpen(true)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") setDetailOpen(true);
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          setDetailOpen(true);
+        }
       }}
       className={`rounded-2xl border border-border bg-surface p-3.5 transition-all cursor-pointer hover:border-border/60 ${
         stacked ? "flex flex-col gap-2" : "flex items-start gap-3"
@@ -105,7 +119,7 @@ export const TaskCard = memo(function TaskCard({
           e.stopPropagation();
           handleToggle();
         }}
-        disabled={pending}
+        disabled={pending || statusPending}
         className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all cursor-pointer ${
           done
             ? "border-accent bg-accent text-accent-foreground"
@@ -203,7 +217,7 @@ export const TaskCard = memo(function TaskCard({
         onClick={(e) => e.stopPropagation()}
       >
         {extraActions}
-        <FocusStartModal
+        {!hideFocusAction && <FocusStartModal
           lists={lists}
           tasks={tasks}
           defaultTaskId={task.id}
@@ -215,7 +229,7 @@ export const TaskCard = memo(function TaskCard({
               <Timer size={15} />
             </span>
           }
-        />
+        />}
         {chain && (
           <button
             type="button"

@@ -13,11 +13,23 @@ export function useToday(serverToday: string): string {
   const [today, setToday] = useState(serverToday);
 
   useEffect(() => {
-    const deviceToday = toLocalISODate();
-    if (deviceToday !== serverToday) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setToday(deviceToday);
-    }
+    let timer: number;
+    const update = () => {
+      const now = new Date();
+      setToday(toLocalISODate(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(update, midnight.getTime() - now.getTime() + 50);
+    };
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    const initial = window.setTimeout(update, 0);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, [serverToday]);
 
   return today;
