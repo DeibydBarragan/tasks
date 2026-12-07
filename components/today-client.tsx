@@ -434,6 +434,13 @@ export function TodayClient({
   const focusCandidates = applyTaskFilters(scheduled, { query: "", showCompleted: true, sort: "priority", lang });
   const totalPendingToday = optimisticTasks.filter((task) => task.status !== "completed" && task.due_date && task.due_date <= today).length;
   const completedCount = scheduled.filter((task) => task.status === "completed").length;
+  const progressUnits = progressTasks.flatMap((task) => {
+    const steps = task.checklist ?? [];
+    return steps.length > 0
+      ? steps.map((step) => ({ id: `${task.id}:${step.id}`, completed: task.completed_at != null || step.done }))
+      : [{ id: task.id, completed: task.completed_at != null }];
+  });
+  const completedProgressUnits = progressUnits.filter((unit) => unit.completed).length;
   const elapsed = activeFocus ? Math.max(0, Math.floor((nowMs - new Date(activeFocus.session.started_at).getTime()) / 1000)) : 0;
   const focusTask = focusCandidates.find((task) => task.id === focusId && task.status !== "completed") ?? focusCandidates.find((task) => task.status !== "completed");
   const hasFocusTask = Boolean(focusTask);
@@ -453,11 +460,13 @@ export function TodayClient({
       <div className="fixed inset-0 z-[10000] flex min-h-dvh flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 sm:pb-8">
         <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 border-b border-border pb-4 sm:pb-5">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-accent">{lang === "es" ? "Enfoque" : "Focus"}</p>
-            <p className="mt-0.5 text-sm text-muted">{lang === "es" ? `${completedCount} de ${scheduled.length} tareas de hoy` : `${completedCount} of ${scheduled.length} tasks today`}</p>
+            <p className="text-lg font-semibold text-accent sm:text-xl">{lang === "es" ? "Enfoque" : "Focus"}</p>
+            <div className="mt-2 h-3 w-56 overflow-hidden rounded-full bg-accent/15 sm:w-72" role="progressbar" aria-label={lang === "es" ? "Progreso de hoy" : "Today's progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progressUnits.length ? completedProgressUnits / progressUnits.length : 0) * 100)}>
+              <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressUnits.length ? completedProgressUnits / progressUnits.length * 100 : 0}%` }} />
+            </div>
           </div>
-          <button type="button" onClick={() => void leaveFocusMode()} disabled={stoppingFocus} className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-border px-3 text-sm font-medium transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={lang === "es" ? "Salir del modo foco" : "Exit focus mode"}>
-            <Minimize2 size={18} /><span className="hidden sm:inline">{lang === "es" ? "Salir del enfoque" : "Exit focus"}</span>
+          <button type="button" onClick={() => void leaveFocusMode()} disabled={stoppingFocus} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={lang === "es" ? "Salir del modo foco" : "Exit focus mode"} title={lang === "es" ? "Salir del enfoque" : "Exit focus"}>
+            <Minimize2 size={18} />
           </button>
         </header>
 
@@ -466,7 +475,7 @@ export function TodayClient({
             <div className="min-w-0">
               <h1 className="max-w-[20ch] text-[clamp(2rem,5vw,4.5rem)] leading-[1.08] font-semibold tracking-tight text-balance break-words">{focusTask.title}</h1>
               <div className="mt-6 flex items-center gap-3 text-accent sm:mt-8">
-                <Timer size={22} className="shrink-0" aria-hidden="true" />
+                <Timer size={28} className="shrink-0" aria-hidden="true" />
                 <span className="text-[clamp(2.25rem,6vw,4rem)] leading-none font-semibold tabular-nums" role="timer" aria-label={lang === "es" ? "Tiempo de enfoque" : "Focus time"}>{activeFocus ? formatElapsed(elapsed) : (focusStarting ? "…" : "00:00")}</span>
               </div>
             </div>
@@ -515,13 +524,13 @@ export function TodayClient({
             {lang === "es" ? `${completedCount} de ${scheduled.length} tareas completas` : `${completedCount} of ${scheduled.length} tasks completed`}
           </p>
         </div>
-        {scheduled.length > 0 && scheduled.length <= 8 ? (
+        {progressUnits.length > 0 && progressUnits.length <= 8 ? (
           <div className="mt-3 flex gap-1.5" aria-hidden="true">
-            {progressTasks.map((task) => <span key={task.id} className={`h-2 flex-1 rounded-full transition-colors motion-reduce:transition-none ${task.completed_at ? "bg-accent" : "bg-accent/15"}`} />)}
+            {progressUnits.map((unit) => <span key={unit.id} className={`h-2 flex-1 rounded-full transition-colors motion-reduce:transition-none ${unit.completed ? "bg-accent" : "bg-accent/15"}`} />)}
           </div>
         ) : (
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-accent/15" aria-hidden="true">
-            <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${scheduled.length ? progressTasks.filter((task) => task.completed_at).length / scheduled.length * 100 : 0}%` }} />
+            <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressUnits.length ? completedProgressUnits / progressUnits.length * 100 : 0}%` }} />
           </div>
         )}
       </section>
