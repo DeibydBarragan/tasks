@@ -319,6 +319,46 @@ export async function updateTask(id: string, formData: FormData) {
   return {};
 }
 
+const moveOverdueToTodaySchema = z.object({
+  taskIds: z.array(z.string().uuid()).min(1).max(500),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export async function moveOverdueTasksToToday(taskIds: string[], today: string) {
+  const parsed = moveOverdueToTodaySchema.safeParse({ taskIds, today });
+  if (!parsed.success) return { error: "saveFail" as const };
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "auth" as const };
+
+  const ids = [...new Set(parsed.data.taskIds)];
+  const { data: overdue, error: fetchError } = await supabase
+    .from("tasks")
+    .select("id")
+    .in("id", ids)
+    .eq("user_id", user.id)
+    .neq("status", "completed")
+    .lt("due_date", parsed.data.today);
+
+  if (fetchError) return { error: "saveFail" as const };
+  const eligibleIds = (overdue ?? []).map((task) => task.id);
+  if (eligibleIds.length === 0) return { count: 0 };
+
+  const { error } = await supabase
+    .from("tasks")
+    .update({ due_date: parsed.data.today, updated_at: new Date().toISOString() })
+    .in("id", eligibleIds)
+    .eq("user_id", user.id)
+    .neq("status", "completed")
+    .lt("due_date", parsed.data.today);
+
+  if (error) return { error: "saveFail" as const };
+
+  revalidateTasks();
+  return { count: eligibleIds.length };
+}
+
 export async function getTaskReminders(taskId: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();

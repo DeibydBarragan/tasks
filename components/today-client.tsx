@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, LoaderCircle } from "lucide-react";
 import { toast } from "@heroui/react";
 import { TaskToolbar } from "@/components/task-toolbar";
 import { ListPills } from "@/components/list-pills";
@@ -16,7 +16,7 @@ import { useLang } from "@/components/language";
 import { FadeIn, Stagger, StaggerItem } from "@/components/animated";
 import type { SortOption, Task, TaskList } from "@/lib/types";
 import { applyTaskFilters } from "@/lib/task-filters";
-import { reorderTasks } from "@/actions/tasks";
+import { moveOverdueTasksToToday, reorderTasks } from "@/actions/tasks";
 import { buildTaskChains } from "@/lib/chains";
 import { longDateLabel } from "@/lib/dates";
 
@@ -31,13 +31,18 @@ export function TaskListGroup({
   lists,
   allTasks,
   sortable,
+  onMoveToToday,
+  movingTaskIds,
 }: {
   tasks: Task[];
   lists: TaskList[];
   allTasks?: Task[];
   sortable?: { sort: SortOption };
+  onMoveToToday?: (taskId: string) => void;
+  movingTaskIds?: Set<string>;
 }) {
   const { t } = useLang();
+  const moveToTodayLabel = t.today.moveToToday;
   const { byId, listById } = useTaskMaps(lists, tasks);
   const context = allTasks ?? tasks;
   const [dragId, setDragId] = useState<string | null>(null);
@@ -105,6 +110,23 @@ export function TaskListGroup({
               lists={lists}
               tasks={context}
               nextTitle={t.next_task_id ? byId.get(t.next_task_id)?.title : null}
+              extraActions={onMoveToToday ? (
+                <button
+                  type="button"
+                  aria-label={`${moveToTodayLabel}: ${t.title}`}
+                  title={moveToTodayLabel}
+                  disabled={movingTaskIds?.has(t.id)}
+                  onClick={() => onMoveToToday(t.id)}
+                  className="flex h-8 items-center gap-1 rounded-xl px-2 text-[11px] font-medium text-muted hover:bg-accent/15 hover:text-accent disabled:opacity-50"
+                >
+                  {movingTaskIds?.has(t.id) ? (
+                    <LoaderCircle size={14} className="animate-spin" />
+                  ) : (
+                    <CalendarCheck2 size={14} />
+                  )}
+                  {moveToTodayLabel}
+                </button>
+              ) : undefined}
             />
           </div>
           {overId === t.id && overAfter && (
@@ -132,6 +154,33 @@ export function TodayClient({
   const [sort, setSort] = useState<SortOption>("priority");
   const [viewMode, setViewMode] = useViewMode("tasks-hoy-view");
   const [listId, setListId] = useState<string | "all">("all");
+  const [movingTaskIds, setMovingTaskIds] = useState<Set<string>>(new Set());
+  const [movingAll, setMovingAll] = useState(false);
+  const [isMoving, startMoving] = useTransition();
+
+  function moveTasksToToday(taskIds: string[]) {
+    if (taskIds.length === 0 || isMoving) return;
+    setMovingTaskIds((current) => new Set([...current, ...taskIds]));
+    startMoving(async () => {
+      try {
+        const result = await moveOverdueTasksToToday(taskIds, today);
+        if ("error" in result) {
+          toast.danger(t.push.saveFail);
+        } else if (result.count > 0) {
+          toast.success(t.today.movedToToday);
+        }
+      } catch {
+        toast.danger(t.push.saveFail);
+      } finally {
+        setMovingTaskIds((current) => {
+          const next = new Set(current);
+          taskIds.forEach((id) => next.delete(id));
+          return next;
+        });
+        setMovingAll(false);
+      }
+    });
+  }
 
   const overdueAll = useMemo(
     () =>
@@ -240,11 +289,36 @@ export function TodayClient({
         <>
           {overdue.length > 0 && (
         <section className="flex flex-col gap-2.5">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-danger">
-            <AlertTriangle size={15} />
-            {t.today.overdue} ({overdue.length})
-          </h2>
-          <TaskListGroup tasks={overdue} lists={lists} allTasks={tasks} sortable={{ sort }} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-danger">
+              <AlertTriangle size={15} />
+              {t.today.overdue} ({overdue.length})
+            </h2>
+            <button
+              type="button"
+              disabled={movingAll || isMoving}
+              onClick={() => {
+                setMovingAll(true);
+                moveTasksToToday(overdue.map((task) => task.id));
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:border-accent/50 hover:text-accent disabled:opacity-50"
+            >
+              {movingAll ? (
+                <LoaderCircle size={14} className="animate-spin" />
+              ) : (
+                <CalendarCheck2 size={14} />
+              )}
+              {movingAll ? t.today.movingToToday : t.today.moveAllToToday}
+            </button>
+          </div>
+          <TaskListGroup
+            tasks={overdue}
+            lists={lists}
+            allTasks={tasks}
+            sortable={{ sort }}
+            onMoveToToday={(taskId) => moveTasksToToday([taskId])}
+            movingTaskIds={movingTaskIds}
+          />
         </section>
       )}
 

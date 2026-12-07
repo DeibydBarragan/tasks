@@ -180,6 +180,10 @@ const es = {
   today: {
     title: "Hoy",
     overdue: "Atrasadas",
+    moveToToday: "Pasar a hoy",
+    moveAllToToday: "Pasar todas a hoy",
+    movingToToday: "Actualizando…",
+    movedToToday: "Fecha límite actualizada a hoy.",
     ofToday: "De hoy",
     pending: "pendiente",
     pendingPl: "pendientes",
@@ -570,6 +574,10 @@ const en: Dictionary = {
   today: {
     title: "Today",
     overdue: "Overdue",
+    moveToToday: "Move to today",
+    moveAllToToday: "Move all to today",
+    movingToToday: "Updating…",
+    movedToToday: "Due date updated to today.",
     ofToday: "Today",
     pending: "pending",
     pendingPl: "pending",
