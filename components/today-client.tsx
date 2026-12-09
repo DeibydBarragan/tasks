@@ -169,7 +169,7 @@ export function TodayClient({
 }) {
   const { lang, t } = useLang();
   const router = useRouter();
-  const { active: activeFocus, refresh: refreshFocus, setCompactMode, stop: stopFocusSession, stopping: stoppingFocus } = useFocus();
+  const { active: activeFocus, refresh: refreshFocus, setCompactMode, setFocusedTask, stop: stopFocusSession, stopping: stoppingFocus } = useFocus();
   const activeSessionId = activeFocus?.session.id ?? null;
   const today = useToday(serverToday);
   const [query, setQuery] = useState("");
@@ -202,9 +202,12 @@ export function TodayClient({
 
   useEffect(() => {
     if (!activeSessionId) return;
-    setNowMs(Date.now());
+    const initialTick = window.setTimeout(() => setNowMs(Date.now()), 0);
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(initialTick);
+      window.clearInterval(timer);
+    };
   }, [activeSessionId]);
 
   useEffect(() => {
@@ -238,6 +241,7 @@ export function TodayClient({
   async function enterFocusMode() {
     if (!focusTask || focusStarting) return;
     chooseFocus(focusTask.id);
+    setFocusedTask(focusTask);
     setFocusMode(true);
     if (document.fullscreenEnabled && !document.fullscreenElement) {
       void document.documentElement.requestFullscreen().catch(() => {});
@@ -253,6 +257,11 @@ export function TodayClient({
     setFocusMode(false);
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     await stopFocusSession();
+  }
+
+  async function minimizeFocusMode() {
+    setFocusMode(false);
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
   }
 
   function chooseFocus(id: string) {
@@ -308,6 +317,7 @@ export function TodayClient({
             const nextFocusTask = focusCandidates.find((item) => item.id !== id && item.status === "pending");
             if (nextFocusTask) {
               chooseFocus(nextFocusTask.id);
+              setFocusedTask(nextFocusTask);
               const started = await beginFocusSession(nextFocusTask.id);
               if (!started) {
                 setFocusMode(false);
@@ -448,13 +458,12 @@ export function TodayClient({
     : 0;
   const elapsed = activeFocus ? Math.max(0, Math.floor((nowMs - new Date(activeFocus.session.started_at).getTime()) / 1000)) : 0;
   const focusTask = focusCandidates.find((task) => task.id === focusId && task.status !== "completed") ?? focusCandidates.find((task) => task.status !== "completed");
-  const hasFocusTask = Boolean(focusTask);
   const dateLabel = longDateLabel(today, lang);
 
   useEffect(() => {
-    setCompactMode(hasFocusTask);
+    setCompactMode(focusMode);
     return () => setCompactMode(false);
-  }, [hasFocusTask, setCompactMode]);
+  }, [focusMode, setCompactMode]);
 
   if (focusMode && focusTask) {
     const checklist = focusTask.checklist ?? [];
@@ -470,7 +479,7 @@ export function TodayClient({
               <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} />
             </div>
           </div>
-          <button type="button" onClick={() => void leaveFocusMode()} disabled={stoppingFocus} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={lang === "es" ? "Salir del modo foco" : "Exit focus mode"} title={lang === "es" ? "Salir del enfoque" : "Exit focus"}>
+          <button type="button" onClick={() => void minimizeFocusMode()} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-label={lang === "es" ? "Minimizar enfoque" : "Minimize focus"} title={lang === "es" ? "Minimizar enfoque" : "Minimize focus"}>
             <Minimize2 size={18} />
           </button>
         </header>

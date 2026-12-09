@@ -20,15 +20,17 @@ export function FocusStartModal({
   defaultTaskId = null,
   trigger,
   triggerLabel,
+  expandOnStart = false,
 }: {
   lists: TaskList[];
   tasks: Task[];
   defaultTaskId?: string | null;
   trigger?: React.ReactNode;
   triggerLabel?: string;
+  expandOnStart?: boolean;
 }) {
   const { t } = useLang();
-  const { refresh } = useFocus();
+  const { refresh, setFocusedTask, setFocusExpanded } = useFocus();
   const [isOpen, setIsOpen] = useState(false);
   const [taskId, setTaskId] = useState<string | null>(defaultTaskId);
   const [pending, startTransition] = useTransition();
@@ -52,6 +54,9 @@ export function FocusStartModal({
   }
 
   function handleStart() {
+    if (expandOnStart && taskId && document.fullscreenEnabled && !document.fullscreenElement) {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    }
     const fd = new FormData();
     fd.set("task_id", taskId || "");
     startTransition(async () => {
@@ -61,7 +66,14 @@ export function FocusStartModal({
         setError(t.focus.startFail);
       } else {
         setIsOpen(false);
-        refresh();
+        await refresh();
+        if (expandOnStart && taskId) {
+          const selectedTask = tasks.find((task) => task.id === taskId) ?? null;
+          if (selectedTask) {
+            setFocusedTask(selectedTask);
+            setFocusExpanded(true);
+          }
+        }
       }
     });
   }

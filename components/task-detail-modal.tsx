@@ -212,6 +212,7 @@ export function TaskDetailModal({
               tasks={tasks}
               defaultTaskId={task.id}
               triggerLabel={t.focus.start}
+              expandOnStart
             />
             {chain && (
               <>
