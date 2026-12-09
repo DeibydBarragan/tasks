@@ -434,13 +434,18 @@ export function TodayClient({
   const focusCandidates = applyTaskFilters(scheduled, { query: "", showCompleted: true, sort: "priority", lang });
   const totalPendingToday = optimisticTasks.filter((task) => task.status !== "completed" && task.due_date && task.due_date <= today).length;
   const completedCount = scheduled.filter((task) => task.status === "completed").length;
-  const progressUnits = progressTasks.flatMap((task) => {
+  const taskProgress = progressTasks.map((task) => {
     const steps = task.checklist ?? [];
-    return steps.length > 0
-      ? steps.map((step) => ({ id: `${task.id}:${step.id}`, completed: task.completed_at != null || step.done }))
-      : [{ id: task.id, completed: task.completed_at != null }];
+    const value = task.completed_at
+      ? 1
+      : steps.length > 0
+        ? steps.filter((step) => step.done).length / steps.length
+        : 0;
+    return { id: task.id, value };
   });
-  const completedProgressUnits = progressUnits.filter((unit) => unit.completed).length;
+  const progressPercent = taskProgress.length
+    ? taskProgress.reduce((sum, task) => sum + task.value, 0) / taskProgress.length * 100
+    : 0;
   const elapsed = activeFocus ? Math.max(0, Math.floor((nowMs - new Date(activeFocus.session.started_at).getTime()) / 1000)) : 0;
   const focusTask = focusCandidates.find((task) => task.id === focusId && task.status !== "completed") ?? focusCandidates.find((task) => task.status !== "completed");
   const hasFocusTask = Boolean(focusTask);
@@ -461,8 +466,8 @@ export function TodayClient({
         <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 border-b border-border pb-4 sm:pb-5">
           <div className="min-w-0">
             <p className="text-lg font-semibold text-accent sm:text-xl">{lang === "es" ? "Enfoque" : "Focus"}</p>
-            <div className="mt-2 h-3 w-56 overflow-hidden rounded-full bg-accent/15 sm:w-72" role="progressbar" aria-label={lang === "es" ? "Progreso de hoy" : "Today's progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progressUnits.length ? completedProgressUnits / progressUnits.length : 0) * 100)}>
-              <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressUnits.length ? completedProgressUnits / progressUnits.length * 100 : 0}%` }} />
+            <div className="mt-2 h-3 w-56 overflow-hidden rounded-full bg-accent/15 sm:w-72" role="progressbar" aria-label={lang === "es" ? "Progreso de hoy" : "Today's progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progressPercent)}>
+              <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} />
             </div>
           </div>
           <button type="button" onClick={() => void leaveFocusMode()} disabled={stoppingFocus} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={lang === "es" ? "Salir del modo foco" : "Exit focus mode"} title={lang === "es" ? "Salir del enfoque" : "Exit focus"}>
@@ -524,13 +529,13 @@ export function TodayClient({
             {lang === "es" ? `${completedCount} de ${scheduled.length} tareas completas` : `${completedCount} of ${scheduled.length} tasks completed`}
           </p>
         </div>
-        {progressUnits.length > 0 && progressUnits.length <= 8 ? (
+        {taskProgress.length > 0 && taskProgress.length <= 8 ? (
           <div className="mt-3 flex gap-1.5" aria-hidden="true">
-            {progressUnits.map((unit) => <span key={unit.id} className={`h-2 flex-1 rounded-full transition-colors motion-reduce:transition-none ${unit.completed ? "bg-accent" : "bg-accent/15"}`} />)}
+            {taskProgress.map((task) => <span key={task.id} className="relative h-2 flex-1 overflow-hidden rounded-full bg-accent/15"><span className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${task.value * 100}%` }} /></span>)}
           </div>
         ) : (
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-accent/15" aria-hidden="true">
-            <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressUnits.length ? completedProgressUnits / progressUnits.length * 100 : 0}%` }} />
+            <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} />
           </div>
         )}
       </section>
