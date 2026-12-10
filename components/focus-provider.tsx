@@ -66,6 +66,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/focus/active", { cache: "no-store" });
       const json = (await res.json()) as { active: ActiveFocus | null };
       setActive(json.active);
+      if (json.active?.task) setFocusedTask(json.active.task);
     } catch {
       // sin red: conserva el estado
     }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import type { ActiveFocus, FocusSession } from "@/lib/types";
+import type { Task } from "@/lib/types";
 
 const FOCUS_PATHS = ["/enfoque", "/hoy", "/proximos", "/tareas", "/eisenhower", "/calendario"];
 
@@ -36,7 +37,7 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
   if (!user) return null;
   const { data } = await supabase
     .from("focus_sessions")
-    .select("*, tasks(title), task_lists(name, color)")
+    .select("*, tasks(*), task_lists(name, color)")
     .eq("user_id", user.id)
     .is("ended_at", null)
     .order("started_at", { ascending: false })
@@ -44,7 +45,7 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
     .maybeSingle();
   if (!data) return null;
   const row = data as FocusSession & {
-    tasks: { title: string } | null;
+    tasks: Task | null;
     task_lists: { name: string; color: string } | null;
   };
   return {
@@ -59,6 +60,7 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
       note: row.note,
       created_at: row.created_at,
     } as FocusSession,
+    task: row.tasks,
     task_title: row.tasks?.title ?? null,
     list_color: row.task_lists?.color ?? null,
     list_name: row.task_lists?.name ?? null,

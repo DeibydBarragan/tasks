@@ -86,6 +86,7 @@ export type FocusSession = {
 
 export type ActiveFocus = {
   session: FocusSession;
+  task: Task | null;
   task_title: string | null;
   list_color: string | null;
   list_name: string | null;
