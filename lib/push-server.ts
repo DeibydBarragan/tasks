@@ -1,3 +1,4 @@
+import { es } from "@/lib/i18n/notifications";
 import webpush from "web-push";
 import { createClient } from "@supabase/supabase-js";
 
@@ -37,10 +38,12 @@ export type Delivery = {
 };
 export async function deliver(job: Delivery): Promise<"sent" | "retry" | "dead" | "gone"> {
   const payload = job.reminder
-    ? { title: "Recordatorio", body: job.title, url: "/hoy", tag: job.reminder }
+    ? { kind: "reminder", title: es.push.reminderTitle, body: job.title, url: "/hoy", tag: job.reminder }
     : {
-        title: "Tareas vencidas",
-        body: String(job.total) + " pendientes",
+        kind: "overdue",
+        count: job.total,
+        title: es.push.overdue,
+        body: job.total === 1 ? es.push.pendingOne : es.push.pendingMany.replace("{count}", String(job.total ?? 0)),
         url: "/hoy",
         tag: "overdue-" + job.day,
       };

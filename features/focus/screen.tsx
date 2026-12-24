@@ -10,7 +10,7 @@ import { setTodayChecklistItem } from "@/actions/tasks";
 import { useTaskToggle } from "@/features/tasks/use-task-toggle";
 
 export function ExpandedFocusView({ active, onMinimize }: { active: ActiveFocus; onMinimize: () => void }) {
-  const { lang, t } = useLang();
+  const { t } = useLang();
   const { stop, stopping } = useFocus();
   const [elapsed, setElapsed] = useState(active.elapsed_seconds);
   useEffect(() => {
@@ -23,12 +23,12 @@ export function ExpandedFocusView({ active, onMinimize }: { active: ActiveFocus;
   if (!active.task)
     return (
       <section className="fixed inset-0 z-[10000] flex flex-col items-center justify-center gap-6 bg-background">
-        <h1>{lang === "es" ? "Enfoque libre" : "Free focus"}</h1>
+        <h1>{t.focus.freeTitle}</h1>
         <p className="text-5xl tabular-nums" role="timer">
           {formatElapsed(elapsed)}
         </p>
         <button type="button" onClick={onMinimize}>
-          {lang === "es" ? "Minimizar enfoque" : "Minimize focus"}
+          {t.focus.minimize}
         </button>
         <button type="button" disabled={stopping} onClick={() => void stop()}>
           {t.focus.stop}
@@ -46,7 +46,7 @@ function FocusedTask({
   minimizeFocusMode: () => void;
   elapsed: number;
 }) {
-  const { lang, t } = useLang();
+  const { t } = useLang();
   const { refresh, progress: progressPercent, stop, stopping } = useFocus();
   const { pending: actionPending, toggle, done } = useTaskToggle(focusTask);
   const [stepPending, startStep] = useTransition();
@@ -65,13 +65,13 @@ function FocusedTask({
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 border-b border-border pb-4 sm:pb-5">
         <div className="min-w-0">
           <p className="text-lg font-semibold text-accent sm:text-xl">
-            {lang === "es" ? "Enfoque" : "Focus"}
+            {t.focus.tab}
           </p>
           {progressPercent !== null && (
             <div
               className="mt-2 h-3 w-56 overflow-hidden rounded-full bg-accent/15 sm:w-72"
               role="progressbar"
-              aria-label={lang === "es" ? "Progreso de hoy" : "Today's progress"}
+              aria-label={t.focus.todayProgress}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(progressPercent)}
@@ -87,8 +87,8 @@ function FocusedTask({
           type="button"
           onClick={() => void minimizeFocusMode()}
           className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          aria-label={lang === "es" ? "Minimizar enfoque" : "Minimize focus"}
-          title={lang === "es" ? "Minimizar enfoque" : "Minimize focus"}
+          aria-label={t.focus.minimize}
+          title={t.focus.minimize}
         >
           <Minimize2 size={18} />
         </button>
@@ -105,7 +105,7 @@ function FocusedTask({
               <span
                 className="text-[clamp(2.25rem,6vw,4rem)] leading-none font-semibold tabular-nums"
                 role="timer"
-                aria-label={lang === "es" ? "Tiempo de enfoque" : "Focus time"}
+                aria-label={t.focus.timerLabel}
               >
                 {formatElapsed(elapsed)}
               </span>
@@ -114,11 +114,11 @@ function FocusedTask({
 
           {checklist.length > 0 && (
             <section
-              aria-label={lang === "es" ? "Pasos de la tarea" : "Task steps"}
+              aria-label={t.focus.taskSteps}
               className="border-t border-border pt-5 sm:pt-6"
             >
               <div className="mb-3 flex items-center justify-between gap-3 text-sm">
-                <h2 className="font-semibold">{lang === "es" ? "Pasos" : "Steps"}</h2>
+                <h2 className="font-semibold">{t.focus.stepHeading}</h2>
                 <span className="tabular-nums text-muted">
                   {completedSteps}/{checklist.length}
                 </span>
@@ -164,7 +164,7 @@ function FocusedTask({
               onClick={() => changeStep(focusTask, nextStep.id, true)}
               className="min-h-12 cursor-pointer rounded-xl border border-accent px-5 py-3 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {lang === "es" ? "Marcar siguiente paso" : "Complete next step"}
+              {t.focus.completeNext}
             </button>
           )}
           <button
@@ -173,7 +173,7 @@ function FocusedTask({
             onClick={() => toggle()}
             className="min-h-12 cursor-pointer rounded-xl bg-accent px-6 py-3 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {lang === "es" ? "Completar tarea" : "Complete task"}
+            {t.focus.completeTask}
           </button>
         </div>
       </footer>

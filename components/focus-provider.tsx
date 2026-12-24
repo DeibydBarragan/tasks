@@ -186,7 +186,7 @@ function FocusPill() {
         isIconOnly
         size="sm"
         variant="ghost"
-        aria-label="Stop"
+        aria-label={t.focus.stop}
         className="h-8 w-8 rounded-xl text-muted hover:text-danger"
         isDisabled={stopping}
         onPress={() => stop()}

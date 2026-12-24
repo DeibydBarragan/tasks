@@ -49,6 +49,15 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     await expect(form).toBeVisible();
     await page.getByText("Añadir recordatorio", { exact: true }).click();
     const submit = page.locator("button[form=task-form]");
+    await page.context().setOffline(true);
+    try {
+      await submit.click();
+      await expect(form.getByText(/Sin conexión/)).toBeVisible();
+      await expect(form.locator("input[name=title]")).toHaveValue("Sample 0 draft");
+      await expect(form.locator("input[type=datetime-local]")).toHaveCount(1);
+    } finally {
+      await page.context().setOffline(false);
+    }
     await submit.click();
     await expect(form).toHaveCount(0);
     const edit = page.locator('[title="Editar Sample 0 draft"]');

@@ -20,8 +20,13 @@ const {
   error,
 } = await admin.auth.admin.createUser({ ...login, email_confirm: true });
 if (error) throw error;
+let probe;
 try {
   await sql.connect();
+  if (process.argv.includes("--render")) {
+    const { startRenderProbe } = await import("./measure-render.mjs");
+    probe = await startRenderProbe(login);
+  }
   assert.equal((await client.auth.signInWithPassword(login)).error, null);
   let count = 0;
   for (const size of [50, 500, 5000]) {
@@ -31,6 +36,10 @@ try {
       [user.id, count + 1, size],
     );
     count = size;
+    if (probe) {
+      await probe.measure(size);
+      continue;
+    }
     for (const mode of process.argv.includes("--matrix-only") ? ["matrix"] : ["full", "matrix", "choices"]) {
       const samples = [];
       for (let iteration = 0; iteration < 21; iteration++) {
@@ -82,6 +91,7 @@ try {
     }
   }
 } finally {
+  await probe?.close().catch(console.error);
   await sql.end();
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) throw error;

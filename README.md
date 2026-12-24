@@ -47,3 +47,19 @@ Con Supabase local activo, ejecutar `npm run measure:local`. El script utiliza u
 | 5.000 | 25 | 2.837.036 | 3.339,2 ms | 1 | 45.678 | 63,5 ms | 5,7 ms |
 
 El caso previo reproduce la descarga de todas las tareas en páginas de 200. La nueva consulta calcula los totales completos y entrega las primeras 20 coincidencias por cuadrante más su contexto. El selector obtiene 30 filas y una adicional para detectar si quedan más resultados. Las cifras miden exclusivamente la primera carga de datos en local. El contenido de las tareas, la longitud de las cadenas, la latencia de producción y el renderizado del navegador pueden cambiar el resultado.
+
+### Renderizado de la matriz y autenticación
+
+Con Supabase local activo, `npm run measure:local -- --render` compila la aplicación en modo producción y sirve la página autenticada en un puerto temporal de la interfaz local. La prueba mide 20 cargas completas de HTML después de una de calentamiento por volumen. Comprueba en cada carga que se hacen dos solicitudes de usuario (primero el proxy, después el renderizado compartido), una de perfil y una de matriz. El registro de diagnóstico se limita al proceso de prueba.
+
+| Tareas | p95 de autenticación del proxy | p95 de autenticación del renderizado | p95 hasta recibir el HTML |
+| ---: | ---: | ---: | ---: |
+| 50 | 4,5 ms | 4,6 ms | 71 ms |
+| 500 | 4,7 ms | 4,4 ms | 80,8 ms |
+| 5.000 | 4,5 ms | 5,8 ms | 127,7 ms |
+
+Los tiempos de autenticación llegan hasta las cabeceras de Supabase. El total incluye todas las consultas y la transferencia del documento. La hidratación, el pintado y las actualizaciones de React en el navegador quedan fuera de esta medición.
+
+### Idioma de los avisos
+
+Cada navegador guarda en Cache Storage solo las etiquetas traducidas para los avisos. Al cambiar el idioma se actualizan también los textos que utiliza el trabajador de servicio con las pestañas cerradas. Si el almacenamiento está bloqueado o aún no se ha abierto esta versión, el aviso conserva el texto en español enviado por el servidor.

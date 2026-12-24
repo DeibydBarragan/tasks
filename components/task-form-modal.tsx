@@ -5,6 +5,7 @@ import { Button, Input, Label, Spinner, TextField } from "@heroui/react";
 import { CalendarClock, Check, Flag, Plus, Trash2 } from "lucide-react";
 import { GlassModal } from "@/components/glass-modal";
 import { SearchableSelect } from "@/components/searchable-select";
+import { taskSaveError } from "@/features/tasks/save-error";
 import { useLang } from "@/components/language";
 import type { PriorityLevel, Task, TaskList } from "@/lib/types";
 import { createTask, getTaskReminders, updateTask, readCurrentTask } from "@/actions/tasks";
@@ -80,7 +81,7 @@ function TaskDraft({
   defaultUrgent?: boolean;
   defaultImportant?: boolean;
 }) {
-  const { lang, t } = useLang();
+  const { t } = useLang();
   const [conflict, setConflict] = useState<Task | null>(null);
   const [snapshot, setSnapshot] = useState<Task>();
   const [isOpen, setIsOpen] = useState(false);
@@ -220,22 +221,14 @@ function TaskDraft({
     startTransition(async () => {
       setError(undefined);
       const res = await (initial ? updateTask(initial.id, fd) : createTask(fd)).catch(() => ({
-        error: "network",
+        error: navigator.onLine === false ? "offline" : "network",
       }));
       if (res?.error) {
         if (initial && res.error === "conflict") {
           const latest = await readCurrentTask(initial.id).catch(() => null);
           setConflict(latest);
         }
-        setError(
-          res.error === "conflict"
-            ? t.task.editConflict
-            : res.error === "cycle"
-              ? t.task.cycle
-              : res.error === "needTitle"
-                ? t.task.needTitle
-                : t.task.saveFail,
-        );
+        setError(res.error);
       } else {
         setIsOpen(false);
         onDone?.();
@@ -603,12 +596,10 @@ function TaskDraft({
           {conflict && (
             <section role="alert" className="rounded-xl border border-border p-3 text-sm">
               <p>
-                {lang === "es" ? "Versión guardada" : "Saved version"} · {conflict.title}
+                {t.task.savedVersion} · {conflict.title}
               </p>
               <p className="text-muted">
-                {lang === "es"
-                  ? "Recargar descarta tu borrador. Reaplicar conserva tus campos, pasos y avisos para que los revises antes de guardar."
-                  : "Reload discards your draft. Reapply keeps your fields, steps and reminders for review before saving."}
+                {t.task.conflictHelp}
               </p>
               <div className="mt-2 flex gap-3">
                 <button
@@ -619,7 +610,7 @@ function TaskDraft({
                     setAttempt((n) => n + 1);
                   }}
                 >
-                  {lang === "es" ? "Recargar tarea" : "Reload task"}
+                  {t.task.reloadTask}
                 </button>
                 <button
                   type="button"
@@ -630,14 +621,14 @@ function TaskDraft({
                     setError(undefined);
                   }}
                 >
-                  {lang === "es" ? "Reaplicar borrador" : "Reapply draft"}
+                  {t.task.reapply}
                 </button>
               </div>
             </section>
           )}
           {error && !conflict && (
             <p aria-live="polite" className="text-xs text-danger">
-              {error}
+              {taskSaveError(error, t)}
             </p>
           )}
         </form>

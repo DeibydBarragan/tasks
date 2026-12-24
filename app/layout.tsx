@@ -31,15 +31,16 @@ const themeScript = `(function(){try{var t=null;var m=document.cookie.match(/(?:
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const store = await cookies();
   const theme = store.get("tasks-theme")?.value === "dark" ? "dark" : null;
+  const lang = store.get(LANG_COOKIE)?.value === "en" ? "en" : "es";
   return (
-    <html lang={store.get(LANG_COOKIE)?.value==="en"?"en":"es"} suppressHydrationWarning className={theme ?? undefined}>
+    <html lang={lang} suppressHydrationWarning className={theme ?? undefined}>
       <head>
         <Script strategy="beforeInteractive" id="theme-init" dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className={inter.className}>
         {children}
         <ToastProvider />
-        <ServiceWorkerRegister />
+        <ServiceWorkerRegister lang={lang} />
       </body>
     </html>
   );

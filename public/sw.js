@@ -11,7 +11,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k.startsWith("tasks-static-") && k !== CACHE).map((k) => caches.delete(k)));
       await self.clients.claim();
     })()
   );
@@ -51,18 +51,31 @@ self.addEventListener("fetch", (event) => {
 
 
 /* Push: muestra la notificacion y abre la app al tocarla. */
-self.addEventListener("push", (event) => {
-  let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+async function showPush(data) {
+  try {
+    const labels = await (await caches.match("/push-labels", { cacheName: "tasks-preferences-v1" }))?.json();
+    if (labels && data.kind === "reminder") data.title = labels.reminderTitle;
+    if (labels && data.kind === "overdue" && Number.isInteger(data.count)) {
+      data.title = labels.overdue;
+      data.body = data.count === 1 ? labels.pendingOne : labels.pendingMany.replace("{count}", data.count);
+    }
+  } catch {
+    // Use the original notification when the preference is unavailable.
+  }
   const title = data.title || "tasks";
-  const options = {
+  return self.registration.showNotification(title, {
     tag: data.tag,
     body: data.body || "",
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",
     data: { url: data.url || "/hoy" },
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
+  });
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  event.waitUntil(showPush(data || {}));
 });
 
 self.addEventListener("notificationclick", (event) => {
