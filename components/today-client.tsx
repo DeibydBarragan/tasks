@@ -9,6 +9,7 @@ import { ListPills } from "@/components/list-pills";
 import { TaskFormModal } from "@/components/task-form-modal";
 import { TaskCard } from "@/components/task-card";
 import {useScopedTasks} from "./use-scoped-tasks"
+import { canMove } from "@/lib/task-filters";
 import { useToday } from "@/components/use-today";
 import { useLang } from "@/components/language";
 import { FadeIn, Stagger, StaggerItem } from "@/components/animated";
@@ -66,6 +67,14 @@ export function TaskListGroup({
     setOverAfter(false);
   }
 
+  function move(source:Task,anchor:Task|undefined,after:boolean){
+    if(!sortable||!anchor||!canMove(source,anchor,sortable.sort))return toast.danger(t.errors.orderConflict);
+    startTransition(async()=>{
+      const res=await reorderTasks({id:source.id,updated_at:source.updated_at},{id:anchor.id,updated_at:anchor.updated_at},after,sortable.sort);
+      if(res.error)toast.danger(t.errors.orderConflict);
+    });
+  }
+
   function handleDrop(targetId: string, after: boolean) {
     if (!sortable || !dragId || dragId === targetId) {
       resetDrag();
@@ -77,22 +86,26 @@ export function TaskListGroup({
     const moved = ids.some((id, i) => tasks[i]?.id !== id);
     resetDrag();
     if (!moved) return;
-    startTransition(async () => {
-      const res = await reorderTasks(ids, sortable.sort);
-      if (res?.error) toast.danger(t.errors.orderConflict);
-    });
+    const source=byId.get(dragId);
+    if(source)move(source,byId.get(targetId),after);
   }
 
   if (tasks.length === 0) return null;
   return (
     <Stagger className="flex flex-col gap-2.5">
-      {tasks.map((t) => (
+      {tasks.map((t,index) => (
         <StaggerItem key={t.id}>
           {overId === t.id && !overAfter && (
             <div aria-hidden className="h-0.5 -my-1 rounded-full bg-accent" />
           )}
           <div
-            draggable={!!sortable}
+            draggable={!!sortable && (canMove(t,tasks[index-1],sortable.sort)||canMove(t,tasks[index+1],sortable.sort))}
+            onKeyDown={e=>{
+              if(!sortable||!e.altKey||!["ArrowUp","ArrowDown"].includes(e.key))return;
+              e.preventDefault();
+              const after=e.key==="ArrowDown";
+              move(t,tasks[index+(after?1:-1)],after);
+            }}
             onDragStart={(e) => {
               if (!sortable) return;
               e.dataTransfer.setData("text/task-id", t.id);
@@ -148,6 +161,9 @@ export function TaskListGroup({
               ) : undefined}
             />
           </div>
+          {sortable?.sort==="manual"&&tasks.length>1&&<div className="flex justify-end gap-2">
+            {[-1,1].map(delta=><button key={delta} type="button" className="min-h-10 min-w-10 rounded-lg text-muted hover:bg-accent/10 disabled:opacity-30" disabled={!canMove(t,tasks[index+delta],sortable.sort)} aria-label={(delta===1?(lang==="es"?"Bajar ":"Move down "):(lang==="es"?"Subir ":"Move up "))+t.title} onClick={()=>move(t,tasks[index+delta],delta===1)}>{delta===1?"↓":"↑"}</button>)}
+          </div>}
           {overId === t.id && overAfter && (
             <div aria-hidden className="h-0.5 -my-1 rounded-full bg-accent" />
           )}
@@ -248,6 +264,7 @@ export function TodayClient({
     if (document.fullscreenEnabled && !document.fullscreenElement) {
       void document.documentElement.requestFullscreen().catch(() => {});
     }
+    if(activeFocus?.session.task_id===focusTask.id)return;
     const started = await beginFocusSession(focusTask.id);
     if (!started) {
       setFocusMode(false);
@@ -300,7 +317,7 @@ export function TodayClient({
         const result = await setTodayTaskStatus(id, true);
         if (!result.ok || !result.completedAt) { toast.danger(t.push.saveFail); router.refresh(); }
         else {
-          const completedTask = tasks.find((item) => item.id === id);
+          const completedTask = tasks.find((item) => item.id === id) ?? activeFocus?.task;
           const completionToastId = toast.success(lang === "es" ? "Tarea completada" : "Task completed", {
             timeout: 8000,
             actionProps: {
@@ -316,7 +333,7 @@ export function TodayClient({
           const next = completedTask?.next_task_id && tasks.find((item) => item.id === completedTask.next_task_id);
           if (next) toast.success(`${t.task.nextSuggested} ${next.title}`);
           if (focusMode) {
-            const nextFocusTask = focusCandidates.find((item) => item.id !== id && item.status === "pending");
+            const nextFocusTask = next && next.status==="pending" ? next : focusCandidates.find((item) => item.id !== id && item.status === "pending");
             if (nextFocusTask) {
               chooseFocus(nextFocusTask.id);
               setFocusedTask(nextFocusTask);
@@ -448,7 +465,7 @@ export function TodayClient({
   const completedCount = scheduled.filter((task) => task.status === "completed").length;
   const taskProgress = progressTasks.map((task) => {
     const steps = task.checklist ?? [];
-    const value = task.completed_at
+    const value = task.status === "completed"
       ? 1
       : steps.length > 0
         ? steps.filter((step) => step.done).length / steps.length
@@ -459,7 +476,7 @@ export function TodayClient({
     ? taskProgress.reduce((sum, task) => sum + task.value, 0) / taskProgress.length * 100
     : 0;
   const elapsed = activeFocus ? Math.max(0, Math.floor((nowMs - new Date(activeFocus.session.started_at).getTime()) / 1000)) : 0;
-  const focusTask = focusCandidates.find((task) => task.id === focusId && task.status !== "completed") ?? focusCandidates.find((task) => task.status !== "completed");
+  const focusTask = activeFocus?.task ? (optimisticTasks.find(t=>t.id===activeFocus.task?.id)??activeFocus.task) : focusCandidates.find((task) => task.id === focusId && task.status !== "completed") ?? focusCandidates.find((task) => task.status !== "completed");
   const dateLabel = longDateLabel(today, lang);
 
   useEffect(() => {
@@ -540,6 +557,7 @@ export function TodayClient({
             {lang === "es" ? `${completedCount} de ${scheduled.length} tareas completas` : `${completedCount} of ${scheduled.length} tasks completed`}
           </p>
         </div>
+        <p className="mt-1 text-sm text-muted">{lang==="es"?"Avance medio":"Average progress"} · {new Intl.NumberFormat(lang,{style:"percent",maximumFractionDigits:1}).format(progressPercent/100)}</p>
         {taskProgress.length > 0 && taskProgress.length <= 8 ? (
           <div className="mt-3 flex gap-1.5" aria-hidden="true">
             {taskProgress.map((task) => <span key={task.id} className="relative h-2 flex-1 overflow-hidden rounded-full bg-accent/15"><span className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${task.value * 100}%` }} /></span>)}
@@ -572,6 +590,10 @@ export function TodayClient({
         </section>
       ) : <section className="rounded-3xl border border-border bg-surface p-8 text-center"><p className="text-lg font-semibold">{lang === "es" ? "No hay tareas pendientes para hoy" : "No pending tasks today"}</p><p className="mt-2 text-sm text-muted">{lang === "es" ? "Puedes revisar la lista completa o crear una tarea nueva." : "Review the full list or create a new task."}</p></section>}
 
+      {!focusMode && overdue.length>0 && <section className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-surface p-4">
+        <h2 className="font-semibold text-danger">{t.today.overdue} ({overdue.length})</h2>
+        <button type="button" className="rounded-xl border border-border px-4 py-2" onClick={()=>setTaskPickerOpen(true)}>{lang==="es"?"Revisar vencidas":"Review overdue"}</button>
+      </section>}
       {!focusMode && <GlassModal isOpen={taskPickerOpen} onClose={() => setTaskPickerOpen(false)} title={lang === "es" ? "Tareas de hoy" : "Today's tasks"} subtitle={lang === "es" ? "Elige la tarea actual. El botón ▶ inicia el enfoque." : "Choose the current task. The ▶ button starts focus."} icon={<ListTodo size={20} />} maxWidth="4xl">
         <div className="flex flex-col gap-4">
           <details className="rounded-xl border border-border bg-surface p-3" open>
@@ -580,7 +602,7 @@ export function TodayClient({
           </details>
           <div className="flex flex-col gap-4">
           {overdue.length > 0 && (
-        <details className="rounded-xl border border-border bg-surface p-3">
+        <details open className="rounded-xl border border-border bg-surface p-3">
           <summary className="cursor-pointer text-sm font-semibold">{t.today.overdue} ({overdue.length})</summary>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-semibold text-danger">
@@ -591,6 +613,7 @@ export function TodayClient({
               type="button"
               disabled={movingAll || isMoving}
               onClick={() => {
+                if(!window.confirm(lang==="es"?`¿Mover a hoy las ${overdue.length} tareas vencidas?`:`Move all ${overdue.length} overdue tasks to today?`))return;
                 setMovingAll(true);
                 moveTasksToToday(overdue.map((task) => task.id));
               }}

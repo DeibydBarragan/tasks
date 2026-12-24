@@ -6,9 +6,7 @@ export function filterTasksByQuery(tasks: Task[], query: string): Task[] {
   const q = query.trim().toLowerCase();
   if (!q) return tasks;
   return tasks.filter(
-    (t) =>
-      t.title.toLowerCase().includes(q) ||
-      (t.description ?? "").toLowerCase().includes(q)
+    (t) => t.title.toLowerCase().includes(q) || (t.description ?? "").toLowerCase().includes(q),
   );
 }
 
@@ -33,26 +31,24 @@ export function sortTasks(tasks: Task[], sort: SortOption, lang: Lang = "es"): T
           if (a.due_date !== b.due_date) return a.due_date < b.due_date ? -1 : 1;
           const tc = (a.due_time ?? "").localeCompare(b.due_time ?? "");
           if (tc !== 0) return tc;
-          return a.position - b.position;
+          return a.position - b.position || a.id.localeCompare(b.id);
         }
-        return b.created_at.localeCompare(a.created_at);
+        return a.position - b.position || a.id.localeCompare(b.id);
       });
     case "priority":
       return arr.sort((a, b) => {
         if (a.priority !== b.priority) return a.priority - b.priority;
-        if (a.position !== b.position) return a.position - b.position;
-        return b.created_at.localeCompare(a.created_at);
+        return a.position - b.position || a.id.localeCompare(b.id);
       });
     case "title":
       return arr.sort((a, b) => {
         const tc = a.title.localeCompare(b.title, lang);
         if (tc !== 0) return tc;
-        return a.position - b.position;
+        return a.position - b.position || a.id.localeCompare(b.id);
       });
     case "manual":
       return arr.sort((a, b) => {
-        if (a.position !== b.position) return a.position - b.position;
-        return b.created_at.localeCompare(a.created_at);
+        return a.position - b.position || a.id.localeCompare(b.id);
       });
     case "created_at":
       return arr.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -62,7 +58,7 @@ export function sortTasks(tasks: Task[], sort: SortOption, lang: Lang = "es"): T
 /** Filtra por lista: "all" todo, "none" sin lista, o id concreto. */
 export function filterByList<T extends { list_id: string | null }>(
   tasks: T[],
-  listId: string | "all" | "none"
+  listId: string | "all" | "none",
 ): T[] {
   if (listId === "all") return tasks;
   if (listId === "none") return tasks.filter((t) => !t.list_id);
@@ -72,7 +68,7 @@ export function filterByList<T extends { list_id: string | null }>(
 /** Pipeline completo: completadas → búsqueda → orden. Pendientes siempre antes que completadas. */
 export function applyTaskFilters(
   tasks: Task[],
-  opts: { query: string; showCompleted: boolean; sort: SortOption; lang?: Lang }
+  opts: { query: string; showCompleted: boolean; sort: SortOption; lang?: Lang },
 ): Task[] {
   const sorted = sortTasks(filterTasksByQuery(tasks, opts.query), opts.sort, opts.lang ?? "es");
   const pending = sorted.filter((t) => t.status !== "completed");
@@ -87,12 +83,12 @@ type OrderKey = Pick<Task, "due_date" | "due_time" | "priority" | "title" | "sta
  * reordenamiento manual: si lo rompe, la UI avisa en vez de guardar.
  */
 export function orderRespectsSort(tasks: OrderKey[], sort: SortOption, lang: Lang = "es"): boolean {
-  if (sort === "manual") return true;
   for (let i = 1; i < tasks.length; i++) {
     const a = tasks[i - 1];
     const b = tasks[i];
     // Las pendientes siempre van antes que las completadas.
-    if (statusRank(a) !== statusRank(b)) return false;
+    if (statusRank(a) > statusRank(b)) return false;
+    if (statusRank(a) < statusRank(b)) continue;
     let cmp = 0;
     switch (sort) {
       case "due_date": {
@@ -119,4 +115,20 @@ export function orderRespectsSort(tasks: OrderKey[], sort: SortOption, lang: Lan
     if (cmp > 0) return false;
   }
   return true;
+}
+
+export function canMove(a: Task, b: Task | undefined, sort: SortOption) {
+  if (!b || a.status !== b.status) return false;
+  switch (sort) {
+    case "manual":
+      return true;
+    case "due_date":
+      return a.due_date === b.due_date && a.due_time === b.due_time;
+    case "priority":
+      return a.priority === b.priority;
+    case "title":
+      return a.title.toLowerCase() === b.title.toLowerCase();
+    default:
+      return false;
+  }
 }

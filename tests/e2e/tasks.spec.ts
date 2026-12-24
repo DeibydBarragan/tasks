@@ -12,6 +12,7 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
       Array.from({ length: 505 }, (_, i) => ({
         user_id: user.id,
         title: "Sample " + i,
+        position: 505 - i,
         created_at: new Date(1600000000000 + i * 1000).toISOString(),
       })),
     );
@@ -24,6 +25,12 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     await page.goto("/tareas");
     await page.getByRole("button", { name: /Ver más/ }).click();
     await expect(page.getByText("Sample 430", { exact: true })).toBeVisible();
+    for (const name of ["Tablero", "Flujos", "Lista"]) {
+      await page.getByRole("group", { name: "view" }).getByRole("button", { name, exact: true }).click();
+      await expect(page.getByRole("button", { name: /Ver más.*425/ })).toBeVisible();
+      await expect(page.getByText("Sample 430", { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("Sample 0", { exact: true })).toHaveCount(0);
+    }
     await page.getByPlaceholder(/Buscar por título/).fill("Sample 0");
     await expect(page.getByText("Sample 0", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Nueva tarea", exact: true }).click();

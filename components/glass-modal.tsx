@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback, type ReactNode } from "react";
+import { useRef, useId, useEffect, useState, useCallback, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@heroui/react";
 import { X } from "lucide-react";
 import { useLang } from "@/components/language";
+
+const dialogs: HTMLElement[] = [];
+let bodyOverflow = "";
 
 export type GlassModalProps = {
   isOpen?: boolean;
@@ -66,32 +69,69 @@ export function GlassModal({
     }
   }, [state, directOnClose]);
 
-  // Handle escape key
+  const label = useId();
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isDismissable) {
-        onClose();
+    const node = dialog.current;
+    if (!node || !isOpen || !mounted) return;
+    const prior = document.activeElement;
+    if (!dialogs.length) {
+      bodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    dialogs.push(node);
+    if (!node.contains(prior)) node.focus();
+    return () => {
+      const top = dialogs.at(-1) === node;
+      dialogs.splice(dialogs.indexOf(node), 1);
+      if (!dialogs.length) document.body.style.overflow = bodyOverflow;
+      if (top) {
+        if (prior instanceof HTMLElement && prior.isConnected) prior.focus();
+        else dialogs.at(-1)?.focus();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isDismissable, onClose]);
-
-  // Lock body scroll when modal is open
+  }, [mounted, isOpen]);
   useEffect(() => {
-    if (!isOpen) return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isOpen]);
+    if (!isOpen || !mounted) return;
+    function keydown(e: KeyboardEvent) {
+      const node = dialog.current;
+      if (!node || dialogs.at(-1) !== node || e.defaultPrevented) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (isDismissable) onClose();
+      }
+      if (e.key !== "Tab") return;
+      const controls = Array.from(
+        node.querySelectorAll<HTMLElement>("button,input,textarea,select,a[href],[tabindex]"),
+      ).filter((el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
+      const first = controls[0],
+        last = controls.at(-1);
+      if (
+        !first ||
+        !node.contains(document.activeElement) ||
+        document.activeElement === node ||
+        document.activeElement === (e.shiftKey ? first : last)
+      ) {
+        e.preventDefault();
+        ((e.shiftKey ? last : first) ?? node).focus();
+      }
+    }
+    document.addEventListener("keydown", keydown);
+    return () => document.removeEventListener("keydown", keydown);
+  }, [isOpen, mounted, onClose, isDismissable]);
 
   if (!mounted || !isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999]" role="dialog" aria-modal="true">
+    <div
+      className="fixed inset-0 z-[9999]"
+      ref={dialog}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={title ? label : undefined}
+      aria-label={title ? undefined : "Tasks"}
+    >
       {/* Sibling 1: Backdrop overlay (independiente para no interferir con el blur del panel) */}
       <div
         className="fixed inset-0 glass-backdrop"
@@ -128,30 +168,29 @@ export function GlassModal({
                 hideHeaderDivider ? "pb-1 mb-3" : "border-b border-white/10 pb-4 mb-4"
               } ${centeredLayout ? "flex-col items-center text-center pr-0" : "pr-8"}`}
             >
-              <div className={`flex ${centeredLayout ? "flex-col items-center text-center" : "items-center"} gap-3 min-w-0`}>
+              <div
+                className={`flex ${centeredLayout ? "flex-col items-center text-center" : "items-center"} gap-3 min-w-0`}
+              >
                 {icon && (
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent/15 text-accent border border-accent/25 shadow-xs">
                     {icon}
                   </span>
                 )}
                 <div className="flex flex-col min-w-0">
-                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
+                  <h2
+                    id={label}
+                    className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate"
+                  >
                     {title}
                   </h2>
-                  {subtitle && (
-                    <p className="text-xs text-muted font-medium mt-0.5 truncate">
-                      {subtitle}
-                    </p>
-                  )}
+                  {subtitle && <p className="text-xs text-muted font-medium mt-0.5 truncate">{subtitle}</p>}
                 </div>
               </div>
             </div>
           )}
 
           {/* Modal Body with guaranteed internal scroll */}
-          <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar pr-1 -mr-1">
-            {children}
-          </div>
+          <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar pr-1 -mr-1">{children}</div>
 
           {/* Modal Footer */}
           {footer && (
@@ -162,6 +201,6 @@ export function GlassModal({
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

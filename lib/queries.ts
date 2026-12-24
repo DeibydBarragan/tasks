@@ -69,7 +69,3 @@ export async function getTasks(filters: Filters = {}) {
   for (const t of rows) context.delete(t.id);
   return [...rows, ...context.values()];
 }
-export async function getTasksViewData(filters: Filters = {}) {
-  const [lists, tasks] = await Promise.all([getTaskLists(), getTasks(filters)]);
-  return { lists, tasks };
-}

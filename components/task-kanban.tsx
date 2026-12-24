@@ -96,7 +96,7 @@ export function TaskKanban({
     resetCardDrag();
     if (!moved) return;
     startReorder(async () => {
-      const res = await reorderTasks(ids, sort);
+      const res = await reorderTasks({id:source.id,updated_at:source.updated_at},{id:target.id,updated_at:target.updated_at},after,sort);
       if (res?.error) toast.danger(t.errors.orderConflict);
     });
   }

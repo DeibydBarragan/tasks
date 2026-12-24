@@ -450,6 +450,17 @@ export type Database = {
         Args: { expected?: string; op: string; task?: string; version?: number };
         Returns: Json;
       };
+      move_relative: {
+        Args: {
+          anchor_id: string;
+          anchor_version: string;
+          place_after: boolean;
+          sort_mode: string;
+          source_id: string;
+          source_version: string;
+        };
+        Returns: number;
+      };
       order_keys: { Args: { ids: string[] }; Returns: Json };
       prepare_export: { Args: Record<PropertyKey, never>; Returns: Json };
       purge_expired_tasks: { Args: Record<PropertyKey, never>; Returns: number };

@@ -24,7 +24,7 @@ Tras modificar el esquema, aplicar las migraciones en local, ejecutar `npm run d
 
 ## Migración y despliegue
 
-La versión de la fase 1 corresponde a `release/phase-1` y llega hasta la migración 00300. La fase 2 añade 00400 a 00700. Confirmar proyecto, respaldo recuperable y versión antes de aplicar cambios. Probar primero en una copia. Una instalación nueva sigue la secuencia completa de su versión. Una actualización solo ejecuta los archivos pendientes. Revisar el [diagnóstico previo](supabase/preflight.sql) y resolver anomalías con el propietario.
+La versión de la fase 1 corresponde a `release/phase-1` y llega hasta la migración 00300. La fase 2 añade 00400 a 00700. El desarrollo de fase 3 incorpora 00800 para ordenar por posición e identificador. La acción de movimiento de esta rama requiere esa migración. Confirmar proyecto, respaldo recuperable y versión antes de aplicar cambios. Probar primero en una copia. Una instalación nueva sigue la secuencia completa de su versión. Una actualización solo ejecuta los archivos pendientes. Revisar el [diagnóstico previo](supabase/preflight.sql) y resolver anomalías con el propietario.
 
 En Vercel separar las variables de vista previa y producción. Verificar el commit en CI, aplicar el esquema compatible y comprobar con una cuenta de prueba antes de promover a producción desde main. Revisar acceso, búsquedas, escritura, enfoque, descarga y permisos. Para el cron de avisos seguir [cron.sql](supabase/cron.sql). Validar entrega real en un dispositivo suscrito y observar un ciclo diario. Ante errores detener el programador afectado y conservar la cola. Con la papelera activa, evitar volver a una aplicación que elimine definitivamente las tareas.
 

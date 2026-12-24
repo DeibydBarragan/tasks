@@ -8,7 +8,7 @@ import { TaskFormModal } from "@/components/task-form-modal";
 import { TaskListGroup } from "@/components/today-client";
 import { TaskKanban } from "@/components/task-kanban";
 import { TaskChainTrack } from "@/components/task-chain-track";
-import {useScopedTasks} from "./use-scoped-tasks"
+import { useScopedTasks } from "./use-scoped-tasks";
 import { useToday } from "@/components/use-today";
 import { ListPills } from "@/components/list-pills";
 import { ViewSwitch } from "@/components/view-switch";
@@ -22,16 +22,22 @@ import { addDaysISO, shortDateLabel, formatHours } from "@/lib/dates";
 
 export function UpcomingClient({
   lists,
-  tasks:initial,
-  today: serverToday, zone,
+  tasks: initial,
+  today: serverToday,
+  zone,
 }: {
   lists: TaskList[];
   tasks: Task[];
-  today: string; zone: string;
+  today: string;
+  zone: string;
 }) {
   const { lang, t } = useLang();
-  const today = useToday(serverToday,zone);
- const tasks=useScopedTasks(initial,serverToday,today,{from:addDaysISO(today,1),to:addDaysISO(today,7),context:true});
+  const today = useToday(serverToday, zone);
+  const tasks = useScopedTasks(initial, serverToday, today, {
+    from: addDaysISO(today, 1),
+    to: addDaysISO(today, 7),
+    context: true,
+  });
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [sort, setSort] = useState<SortOption>("due_date");
@@ -44,7 +50,7 @@ export function UpcomingClient({
       const iso = addDaysISO(today, i);
       const dayTasks = applyTaskFilters(
         tasks.filter((t) => t.due_date === iso),
-        { query, showCompleted, sort, lang }
+        { query, showCompleted, sort, lang },
       );
       if (dayTasks.length > 0 || !query) {
         out.push({ iso, label: shortDateLabel(iso, today, lang), tasks: dayTasks });
@@ -53,34 +59,20 @@ export function UpcomingClient({
     return out;
   }, [tasks, today, query, showCompleted, sort, lang]);
 
-  const total = days.reduce((acc, d) => acc + d.tasks.filter((t) => t.status !== "completed").length, 0);
   const pillScope = useMemo(() => {
     const out: Task[] = [];
     for (let i = 1; i <= 7; i++) {
       const iso = addDaysISO(today, i);
-      out.push(...applyTaskFilters(tasks.filter((t) => t.due_date === iso), { query, showCompleted: true, sort, lang }));
+      out.push(
+        ...applyTaskFilters(
+          tasks.filter((t) => t.due_date === iso),
+          { query, showCompleted: true, sort, lang },
+        ),
+      );
     }
     return out;
   }, [tasks, today, query, sort, lang]);
 
-  // Vista Flujos: cadenas completas + fantasmas fuera de lista
-  const weekChains = useMemo(() => buildTaskChains(tasks).filter(c=>c.tasks.some(t=>pillScope.some(p=>p.id===t.id))), [tasks,pillScope]);
-  const weekChainedIds = useMemo(
-    () => new Set(weekChains.flatMap((ch) => ch.tasks.map((t) => t.id))),
-    [weekChains]
-  );
-  const weekStandalone = useMemo(
-    () =>
-      pillScope
-        .filter((t) => !weekChainedIds.has(t.id))
-        .filter((t) => showCompleted || t.status !== "completed")
-        .filter((t) => listId === "all" || t.list_id === listId || (listId === "none" && !t.list_id)),
-    [pillScope, weekChainedIds, showCompleted, listId]
-  );
-  const isInWeekScope = useMemo(
-    () => (t: Task) => pillScope.some(p=>p.id===t.id)&&(listId === "all" || t.list_id === listId || (listId === "none" && !t.list_id)),
-    [listId,pillScope]
-  );
   const shownDays = useMemo(
     () =>
       listId === "all"
@@ -88,9 +80,19 @@ export function UpcomingClient({
         : days
             .map((d) => ({ ...d, tasks: filterByList(d.tasks, listId) }))
             .filter((d) => d.tasks.length > 0 || !query),
-    [days, listId, query]
+    [days, listId, query],
   );
 
+  const selected = useMemo(() => shownDays.flatMap((day) => day.tasks), [shownDays]);
+  const selectedIds = useMemo(() => new Set(selected.map((t) => t.id)), [selected]);
+  const total = selected.filter((t) => t.status === "pending").length;
+  const weekChains = useMemo(
+    () => buildTaskChains(tasks).filter((c) => c.tasks.some((t) => selectedIds.has(t.id))),
+    [tasks, selectedIds],
+  );
+  const chained = new Set(weekChains.flatMap((c) => c.tasks.map((t) => t.id)));
+  const weekStandalone = selected.filter((t) => !chained.has(t.id));
+  const isInWeekScope = (t: Task) => selectedIds.has(t.id);
   return (
     <div className="flex flex-col gap-5">
       <FadeIn>
@@ -105,11 +107,7 @@ export function UpcomingClient({
           </div>
           <div className="flex items-center gap-2">
             <ViewSwitch mode={viewMode} onChange={setViewMode} />
-            <TaskFormModal
-              lists={lists}
-              tasks={tasks}
-              defaultDueDate={addDaysISO(today, 1)}
-            />
+            <TaskFormModal lists={lists} tasks={tasks} defaultDueDate={addDaysISO(today, 1)} />
           </div>
         </div>
       </FadeIn>
@@ -132,7 +130,7 @@ export function UpcomingClient({
       )}
 
       {viewMode === "kanban" ? (
-        <TaskKanban lists={lists} tasks={pillScope.filter(t=>showCompleted||t.status==="pending")} sort={sort} />
+        <TaskKanban lists={lists} tasks={selected} sort={sort} />
       ) : viewMode === "chain" ? (
         <TaskChainTrack
           chains={weekChains}
@@ -144,7 +142,9 @@ export function UpcomingClient({
         />
       ) : shownDays.every((d) => d.tasks.length === 0) ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center">
-          <p className="text-4xl" aria-hidden>○</p>
+          <p className="text-4xl" aria-hidden>
+            ○
+          </p>
           <p className="mt-2 font-medium">{t.upcoming.empty}</p>
           <p className="mt-1 text-sm text-muted">{t.upcoming.emptyHint}</p>
         </div>
@@ -160,7 +160,10 @@ export function UpcomingClient({
                   ({d.tasks.filter((t) => t.status !== "completed").length})
                 </span>
                 {hasEstimate && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-normal text-muted tabular-nums normal-case" title={t.chains.totalTime}>
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] font-normal text-muted tabular-nums normal-case"
+                    title={t.chains.totalTime}
+                  >
                     <Timer size={11} />
                     {formatHours(dayTotal, lang)}
                   </span>

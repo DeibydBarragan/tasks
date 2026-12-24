@@ -61,33 +61,44 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     activeRef.current = active;
   }, [active]);
 
-  const refresh = useCallback(async () => {
+  const channel = useRef<BroadcastChannel | null>(null);
+  const generation = useRef(0);
+  const reconcile = useCallback(async () => {
+    if (document.visibilityState === "hidden") return;
+    const current = ++generation.current;
     try {
       const res = await fetch("/api/focus/active", { cache: "no-store" });
-      if(!res.ok)return;const json = (await res.json()) as { active: ActiveFocus | null };
-      setActive(json.active);
-      if (json.active?.task) setFocusedTask(json.active.task);
+      if (!res.ok) return;
+      const { active: next } = (await res.json()) as { active: ActiveFocus | null };
+      if (current !== generation.current) return;
+      setActive(next);
+      setFocusedTask(next?.task ?? null);
+      if (!next) setFocusExpanded(false);
     } catch {
-      // sin red: conserva el estado
+      /* Keep the clock running during a connection loss. */
     }
   }, []);
-
+  const refresh = useCallback(async () => {
+    channel.current?.postMessage("changed");
+    await reconcile();
+  }, [reconcile]);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refresh();
-    // 20 s con timer activo, 60 s en reposo (cuota)
-    const poll = setInterval(refresh, active ? 20000 : 60000);
-    // Refresca al volver a la pestaña
-    const onVis = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", onVis);
+    const revision = generation;
+    const bus = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("tasks-focus") : null;
+    channel.current = bus;
+    if (bus) bus.onmessage = () => void reconcile();
+    const initial = window.setTimeout(reconcile, 0);
+    const poll = window.setInterval(reconcile, 90000);
+    document.addEventListener("visibilitychange", reconcile);
     return () => {
+      revision.current++;
+      clearTimeout(initial);
       clearInterval(poll);
-      document.removeEventListener("visibilitychange", onVis);
+      document.removeEventListener("visibilitychange", reconcile);
+      bus?.close();
+      channel.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refresh, !!active]);
+  }, [reconcile]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -100,23 +111,45 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   async function stop() {
     if (!activeRef.current || stopping) return;
     setStopping(true);
-    const {id,revision}=activeRef.current.session;const res = await stopFocus(id,revision).catch(()=>({error:"network"}));
+    const { id, revision } = activeRef.current.session;
+    const res = await stopFocus(id, revision).catch(() => ({ error: "network" }));
     setStopping(false);
     if (res?.error) {
-      toast.danger("Error");await refresh();
+      toast.danger("Error");
+      await refresh();
     } else {
       setActive(null);
+      setFocusExpanded(false);
+      setFocusedTask(null);
       refresh();
     }
   }
 
   return (
-    <FocusCtx.Provider value={{ active, refresh, stopping, stop, compactMode, setCompactMode, focusedTask, setFocusedTask, focusExpanded, setFocusExpanded }}>
+    <FocusCtx.Provider
+      value={{
+        active,
+        refresh,
+        stopping,
+        stop,
+        compactMode,
+        setCompactMode,
+        focusedTask,
+        setFocusedTask,
+        focusExpanded,
+        setFocusExpanded,
+      }}
+    >
       {children}
-      {focusExpanded && active && focusedTask && <ExpandedFocusView task={focusedTask} onMinimize={() => {
-        setFocusExpanded(false);
-        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      }} />}
+      {focusExpanded && active && (
+        <ExpandedFocusView
+          task={focusedTask?.id === active.session.task_id ? focusedTask : null}
+          onMinimize={() => {
+            setFocusExpanded(false);
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+          }}
+        />
+      )}
       <FocusPill />
     </FocusCtx.Provider>
   );
@@ -159,16 +192,14 @@ function FocusPill() {
           className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
           style={{ backgroundColor: color }}
         />
-        <span
-          className="relative inline-flex h-2.5 w-2.5 rounded-full"
-          style={{ backgroundColor: color }}
-        />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
       </span>
       <button
         type="button"
         onClick={() => {
           setFocusExpanded(true);
-          if (document.fullscreenEnabled && !document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => {});
+          if (document.fullscreenEnabled && !document.fullscreenElement)
+            void document.documentElement.requestFullscreen().catch(() => {});
         }}
         className="flex min-w-0 items-center gap-1.5 cursor-pointer text-left"
         title={active.task_title ?? t.focus?.noTask ?? ""}
@@ -194,33 +225,91 @@ function FocusPill() {
   );
 }
 
-function ExpandedFocusView({ task, onMinimize }: { task: Task; onMinimize: () => void }) {
+function ExpandedFocusView({ task, onMinimize }: { task: Task | null; onMinimize: () => void }) {
   const { active, setFocusedTask } = useFocus();
   const { lang } = useLang();
   const [elapsed, setElapsed] = useState(0);
   const [savingStep, setSavingStep] = useState<string | null>(null);
   useEffect(() => {
     if (!active) return;
-    const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - new Date(active.session.started_at).getTime()) / 1000)));
+    const tick = () =>
+      setElapsed(
+        Math.max(0, Math.floor((Date.now() - new Date(active.session.started_at).getTime()) / 1000)),
+      );
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [active]);
-  const items = task.checklist ?? [];
-  return <div className="fixed inset-0 z-[10000] flex min-h-dvh flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 sm:pb-8">
-    <header className="mx-auto flex w-full max-w-5xl items-center justify-between border-b border-border pb-4">
-      <div><p className="text-lg font-semibold text-accent">{lang === "es" ? "Enfoque" : "Focus"}</p><p className="mt-1 flex items-center gap-2 text-sm text-muted"><Timer size={15} />{formatElapsed(elapsed)}</p></div>
-      <button type="button" onClick={onMinimize} title={lang === "es" ? "Minimizar enfoque" : "Minimize focus"} aria-label={lang === "es" ? "Minimizar enfoque" : "Minimize focus"} className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-border hover:bg-accent/10"><Minimize2 size={18} /></button>
-    </header>
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-8 sm:py-12">
-      <h1 className="max-w-[20ch] break-words text-[clamp(2rem,5vw,4.5rem)] leading-tight font-semibold tracking-tight text-balance">{task.title}</h1>
-      {items.length > 0 && <section className="border-t border-border pt-5"><h2 className="mb-3 text-sm font-semibold">{lang === "es" ? "Pasos" : "Steps"} <span className="font-normal text-muted">({items.filter((item) => item.done).length}/{items.length})</span></h2><div className="max-h-[40dvh] space-y-2 overflow-y-auto">{items.map((item) => <label key={item.id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-accent/5 px-3 py-2.5 text-base"><input type="checkbox" className="h-5 w-5 accent-accent" checked={item.done} disabled={!!savingStep} onChange={async () => {
-        setSavingStep(item.id);
-        const result = await setTodayChecklistItem(task.id, item.id, !item.done);
-        if (!result.error) setFocusedTask({ ...task, checklist: items.map((entry) => entry.id === item.id ? { ...entry, done: !item.done } : entry) });
-        else toast.danger(lang === "es" ? "No se pudo guardar. Inténtalo de nuevo." : "Could not save. Please try again.");
-        setSavingStep(null);
-      }} /><span className={item.done ? "text-muted line-through" : ""}>{item.text}</span></label>)}</div></section>}
-    </main>
-  </div>;
+  const items = task?.checklist ?? [];
+  return (
+    <div className="fixed inset-0 z-[10000] flex min-h-dvh flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 sm:pb-8">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between border-b border-border pb-4">
+        <div>
+          <p className="text-lg font-semibold text-accent">{lang === "es" ? "Enfoque" : "Focus"}</p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-muted">
+            <Timer size={15} />
+            {formatElapsed(elapsed)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onMinimize}
+          title={lang === "es" ? "Minimizar enfoque" : "Minimize focus"}
+          aria-label={lang === "es" ? "Minimizar enfoque" : "Minimize focus"}
+          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-border hover:bg-accent/10"
+        >
+          <Minimize2 size={18} />
+        </button>
+      </header>
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-8 sm:py-12">
+        <h1 className="max-w-[20ch] break-words text-[clamp(2rem,5vw,4.5rem)] leading-tight font-semibold tracking-tight text-balance">
+          {task?.title ?? active?.task_title ?? (lang === "es" ? "Enfoque libre" : "Free focus")}
+        </h1>
+        {task && items.length > 0 && (
+          <section className="border-t border-border pt-5">
+            <h2 className="mb-3 text-sm font-semibold">
+              {lang === "es" ? "Pasos" : "Steps"}{" "}
+              <span className="font-normal text-muted">
+                ({items.filter((item) => item.done).length}/{items.length})
+              </span>
+            </h2>
+            <div className="max-h-[40dvh] space-y-2 overflow-y-auto">
+              {items.map((item) => (
+                <label
+                  key={item.id}
+                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-accent/5 px-3 py-2.5 text-base"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5 accent-accent"
+                    checked={item.done}
+                    disabled={!!savingStep}
+                    onChange={async () => {
+                      setSavingStep(item.id);
+                      const result = await setTodayChecklistItem(task.id, item.id, !item.done);
+                      if (!result.error)
+                        setFocusedTask({
+                          ...task,
+                          checklist: items.map((entry) =>
+                            entry.id === item.id ? { ...entry, done: !item.done } : entry,
+                          ),
+                        });
+                      else
+                        toast.danger(
+                          lang === "es"
+                            ? "No se pudo guardar. Inténtalo de nuevo."
+                            : "Could not save. Please try again.",
+                        );
+                      setSavingStep(null);
+                    }}
+                  />
+                  <span className={item.done ? "text-muted line-through" : ""}>{item.text}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
 }

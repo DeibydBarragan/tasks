@@ -3,8 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { orderRespectsSort } from "@/lib/task-filters";
-import { getLang } from "@/lib/i18n/server";
 import { failure, success, dbFailure } from "@/lib/action-result";
 import { addDaysISO } from "@/lib/dates";
 import type { Task } from "@/lib/types";
@@ -13,6 +11,7 @@ const TASK_PATHS = ["/hoy", "/proximos", "/tareas", "/eisenhower", "/calendario"
 
 function revalidateTasks(paths: string[] = TASK_PATHS) {
   for (const p of paths) revalidatePath(p);
+  revalidatePath("/(authenticated)", "layout");
 }
 
 const taskSchema = z.object({
@@ -300,13 +299,17 @@ export async function moveTaskList(id: string, listId: string | null) {
 export async function moveTaskQuadrant(id: string, isUrgent: boolean, isImportant: boolean) {
   return patch(id, { is_urgent: isUrgent, is_important: isImportant });
 }
-export async function reorderTasks(ids: string[], sort: import("@/lib/types").SortOption) {
-  const db = await createClient();
-  const { data, error } = await db.rpc("order_keys", { ids });
-  if (error || !data) return dbFailure(error);
-  if (data.length !== ids.length) return failure("notFound");
-  if (!orderRespectsSort(data, sort, await getLang())) return failure("orderConflict");
-  return change("reorder", { ids });
+type OrderAnchor = Pick<Task,"id"|"updated_at">;
+export async function reorderTasks(source:OrderAnchor,anchor:OrderAnchor,after:boolean,sort:import("@/lib/types").SortOption){
+ if(!source?.id||!anchor?.id||source.id===anchor.id||sort==="created_at")return failure("orderConflict");
+ const db=await createClient();
+ const {data,error}=await db.rpc("move_relative",{
+ source_id:source.id,anchor_id:anchor.id,place_after:after,sort_mode:sort,
+ source_version:source.updated_at,anchor_version:anchor.updated_at
+ });
+ if(error||!data)return dbFailure(error);
+ revalidateTasks();
+ return success(null,data);
 }
 
 export async function restoreTask(id:string,standalone=false){return change("restore",{id,standalone})}

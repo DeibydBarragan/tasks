@@ -21,7 +21,7 @@ export async function updateProfile(formData: FormData) {
     .maybeSingle();
   if (!data) return dbFailure(error);
   if (error) return failure("saveFail");
-  revalidatePath("/ajustes");
+  revalidatePath("/", "layout");
   return success(data);
 }
 

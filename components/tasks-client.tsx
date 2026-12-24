@@ -19,10 +19,10 @@ import { useViewMode } from "@/components/use-view-mode";
 import { useLang } from "@/components/language";
 import { FadeIn } from "@/components/animated";
 import type { SortOption, Task, TaskList } from "@/lib/types";
-import { applyTaskFilters } from "@/lib/task-filters";
+
 import { buildTaskChains } from "@/lib/chains";
 import { deleteList } from "@/actions/lists";
-import { archiveList,clearCompleted } from "@/actions/tasks";
+import { archiveList, clearCompleted } from "@/actions/tasks";
 
 export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: TaskPage }) {
   const { lang, t } = useLang();
@@ -47,17 +47,12 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
         try {
           const filters = {
             q: query.trim(),
-            list: viewMode === "kanban" ? "all" : activeListId,
+            list: activeListId,
             done: showCompleted,
             sort,
           };
-          const key = JSON.stringify([filters, viewMode]);
-          const useInitial =
-            viewMode === "list" &&
-            !filters.q &&
-            filters.list === "all" &&
-            !showCompleted &&
-            sort === "due_date";
+          const key = JSON.stringify(filters);
+          const useInitial = !filters.q && filters.list === "all" && !showCompleted && sort === "due_date";
           const saved = loaded.current;
           let next =
             saved.initial === initial && saved.key === key && saved.page.items.length < limit
@@ -65,11 +60,7 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
               : useInitial
                 ? initial
                 : await loadPage(filters, null);
-          while (
-            current &&
-            next.items.length < next.total &&
-            (viewMode !== "list" || next.items.length < limit)
-          ) {
+          while (current && next.items.length < next.total && next.items.length < limit) {
             const more = await loadPage(filters, next.cursor);
             if (!more.items.length) throw Error("Incomplete page");
             next = {
@@ -95,7 +86,7 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
       current = false;
       clearTimeout(timer);
     };
-  }, [initial, query, activeListId, sort, showCompleted, limit, viewMode, retry]);
+  }, [initial, query, activeListId, sort, showCompleted, limit, retry]);
   const tasks = useMemo(
     () => Array.from(new Map([...page.items, ...page.context].map((t) => [t.id, t])).values()),
     [page],
@@ -105,35 +96,19 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
   const visible = page.items;
   const activeList = activeListId === "all" ? null : (listById.get(activeListId) ?? null);
   const pendingCount = page.pending;
-  const completedCount = page.completed;
+  const completedCount = page.total - page.pending;
 
-  const chainCandidates = useMemo(
-    () => applyTaskFilters(page.items, { query, showCompleted: true, sort, lang }),
-    [page.items, query, sort, lang],
-  );
   const flowChains = useMemo(() => buildTaskChains(tasks), [tasks]);
   const chainedIds = useMemo(
     () => new Set(flowChains.flatMap((ch) => ch.tasks.map((t) => t.id))),
     [flowChains],
   );
   const flowStandalone = useMemo(
-    () =>
-      chainCandidates
-        .filter((t) => !chainedIds.has(t.id))
-        .filter((t) => showCompleted || t.status !== "completed")
-        .filter(
-          (t) =>
-            activeListId === "all" || t.list_id === activeListId || (activeListId === "none" && !t.list_id),
-        ),
-    [chainCandidates, chainedIds, showCompleted, activeListId],
+    () => visible.filter((task) => !chainedIds.has(task.id)),
+    [visible, chainedIds],
   );
   const matched = useMemo(() => new Set(page.items.map((t) => t.id)), [page.items]);
   const isInChainScope = useMemo(() => (t: Task) => matched.has(t.id), [matched]);
-  const kanbanTasks = useMemo(
-    () => applyTaskFilters(page.items, { query, showCompleted, sort, lang }),
-    [page.items, query, showCompleted, sort, lang],
-  );
-
   return (
     <div className="flex flex-col gap-5">
       <FadeIn>
@@ -141,7 +116,7 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-balance">{t.all.title}</h1>
             <p className="mt-1 text-sm text-muted">
-              {pendingCount === 0 && !query
+              {page.total === 0 && !query
                 ? t.all.empty
                 : `${pendingCount} ${pendingCount === 1 ? t.all.pending : t.all.pendingPl}${
                     completedCount > 0
@@ -154,7 +129,6 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
             <ViewSwitch
               mode={viewMode}
               onChange={(v) => {
-                setLimit(40);
                 setViewMode(v);
               }}
             />
@@ -184,20 +158,18 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
         />
       </FadeIn>
 
-      {viewMode !== "kanban" && (
-        <FadeIn delay={0.05}>
-          <ListPills
-            counts={page.counts ?? {}}
-            lists={lists}
-            tasks={tasks}
-            value={activeListId}
-            onChange={(v) => {
-              setLimit(40);
-              setActiveListId(v);
-            }}
-          />
-        </FadeIn>
-      )}
+      <FadeIn delay={0.05}>
+        <ListPills
+          counts={page.counts ?? {}}
+          lists={lists}
+          tasks={tasks}
+          value={activeListId}
+          onChange={(v) => {
+            setLimit(40);
+            setActiveListId(v);
+          }}
+        />
+      </FadeIn>
 
       {failed ? (
         <Button onPress={() => setRetry((r) => r + 1)}>{t.task.saveFail} ↻</Button>
@@ -213,7 +185,7 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
           showCompleted={showCompleted}
         />
       ) : viewMode === "kanban" ? (
-        <TaskKanban lists={lists} tasks={kanbanTasks} sort={sort} />
+        <TaskKanban lists={lists} tasks={visible} sort={sort} />
       ) : (
         <>
           {activeList && (
@@ -224,7 +196,16 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
                 {activeList.name}
               </span>
               <span className="flex items-center gap-1">
-                <Button size="sm" variant="ghost" onPress={async()=>{if(!(await archiveList(activeList.id,true)).ok)toast.danger(t.task.saveFail);else setActiveListId("all")}}>{lang==="es"?"Archivar":"Archive"}</Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={async () => {
+                    if (!(await archiveList(activeList.id, true)).ok) toast.danger(t.task.saveFail);
+                    else setActiveListId("all");
+                  }}
+                >
+                  {lang === "es" ? "Archivar" : "Archive"}
+                </Button>
                 <ListFormModal list={activeList} triggerLabel={t.lists.edit} />
                 <DeleteModal
                   title={t.lists.deleteTitle}
@@ -253,26 +234,27 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
           ) : (
             <>
               <TaskListGroup tasks={visible} lists={lists} allTasks={tasks} sortable={{ sort }} />
-              {page.total > visible.length && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-center rounded-xl glass-btn px-5 font-semibold"
-                  onPress={() => setLimit((l) => l + 40)}
-                >
-                  {t.all.showMore} ({page.total - visible.length})
-                </Button>
-              )}
             </>
           )}
         </>
       )}
 
+      {!failed && !busy && page.total > visible.length && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-center rounded-xl glass-btn px-5 font-semibold"
+          onPress={() => setLimit((l) => l + 40)}
+        >
+          {t.all.showMore} ({page.total - visible.length})
+        </Button>
+      )}
+
       {/* Historial de completadas: limpiar */}
-      {completedCount > 0 && (
+      {!query.trim() && activeListId === "all" && page.completed > 0 && (
         <div className="flex items-center justify-between rounded-2xl border border-border bg-surface px-4 py-2.5">
           <p className="text-xs text-muted">
-            {completedCount} {completedCount === 1 ? t.all.doneSing : t.all.donePl} ({t.all.history}).{" "}
+            {page.completed} {page.completed === 1 ? t.all.doneSing : t.all.donePl} ({t.all.history}).{" "}
             {t.all.historyHint}
           </p>
           {clearOpen ? (

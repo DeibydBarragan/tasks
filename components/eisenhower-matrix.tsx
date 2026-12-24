@@ -125,7 +125,9 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
       setOverId(null);
       if (ids.every((id, i) => inQ[i]?.id === id)) return;
       startReorder(async () => {
-        const res = await reorderTasks(ids, sort);
+        const last=inQ.at(-1);
+        if(!last)return;
+        const res=await reorderTasks({id:task.id,updated_at:task.updated_at},{id:last.id,updated_at:last.updated_at},true,sort);
         if (res?.error) toast.danger(t.errors.orderConflict);
       });
       return;
@@ -179,7 +181,7 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     resetCardDrag();
     if (!moved) return;
     startReorder(async () => {
-      const res = await reorderTasks(ids, sort);
+      const res = await reorderTasks({id:source.id,updated_at:source.updated_at},{id:target.id,updated_at:target.updated_at},after,sort);
       if (res?.error) toast.danger(t.errors.orderConflict);
     });
   }
