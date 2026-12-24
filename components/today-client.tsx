@@ -160,19 +160,19 @@ export function TaskListGroup({
 export function TodayClient({
   lists,
   tasks:initial,
-  today: serverToday,
+  today: serverToday, zone,
   userId,
 }: {
   lists: TaskList[];
   tasks: Task[];
-  today: string;
+  today: string; zone: string;
   userId: string;
 }) {
   const { lang, t } = useLang();
   const router = useRouter();
   const { active: activeFocus, refresh: refreshFocus, setCompactMode, setFocusedTask, stop: stopFocusSession, stopping: stoppingFocus } = useFocus();
   const activeSessionId = activeFocus?.session.id ?? null;
-  const today = useToday(serverToday);
+  const today = useToday(serverToday,zone);
  const tasks=useScopedTasks(initial,serverToday,today,{today,context:true});
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);

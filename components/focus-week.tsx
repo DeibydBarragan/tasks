@@ -1,4 +1,6 @@
 "use client";
+import {focusParts,midnight,localDate,minutesInDay,weekLabel} from "@/lib/time";
+import {addDaysISO} from "@/lib/dates";
 import {toast} from "@heroui/react"
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,6 +20,7 @@ import { formatHours } from "@/lib/dates";
 import type { Lang } from "@/lib/i18n/dictionaries";
 
 export type FocusSessionRow = {
+ provisional?:boolean;
   id: string;
   task_id: string | null;
   list_id: string | null;
@@ -95,11 +98,11 @@ function sessionSecs(s: FocusSessionRow, now: number): number {
 }
 
 export function FocusWeek({
-  lists,
+  lists,zone,
   initialSessions,
   initialMonday,
 }: {
-  lists: TaskList[];
+  lists: TaskList[];zone:string;
 
   initialSessions: FocusSessionRow[];
   initialMonday: string;
@@ -107,7 +110,7 @@ export function FocusWeek({
   const { lang, t } = useLang();
   const { refresh: refreshPill } = useFocus();
   const [offset, setOffset] = useState(0);
-  const [sessions, setSessions] = useState(initialSessions);
+  const [raw, setSessions] = useState(initialSessions);
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<FocusSessionRow | null>(null);
@@ -127,26 +130,25 @@ export function FocusWeek({
     });
   }, [monday]);
 
-  const fetchWeek = useCallback(async () => {
-    setLoading(true);
-    try {
-      const from = new Date(days[0]);
-      from.setHours(0, 0, 0, 0);
-      const to = new Date(days[6]);
-      to.setHours(23, 59, 59, 999);
-      // Sesiones que empiezan en la semana + la abierta aunque empezara antes
-      const res = await fetch(
+ const start=midnight(dayKey(days[0]),zone)
+ const finish=midnight(addDaysISO(dayKey(days[0]),7),zone)
+ const sessions=useMemo(()=>focusParts(raw,start,finish,zone,now),[raw,start,finish,zone,now])
+ const fetchWeek = useCallback(async()=>{
+ setLoading(true)
+ try{
+ const from=new Date(start),to=new Date(finish)
+ const res = await fetch(
         `/api/focus/range?from=${from.toISOString()}&to=${to.toISOString()}`,
         { cache: "no-store" }
       );
-      const json = (await res.json()) as { sessions: FocusSessionRow[] };
+      if(!res.ok)throw Error("Range unavailable"); const json = (await res.json()) as { sessions: FocusSessionRow[] };
       setSessions(json.sessions);
     } catch {
       // conserva
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, [start,finish]);
 
   useEffect(() => {
     if (offset !== 0) {
@@ -158,7 +160,7 @@ export function FocusWeek({
   }, [offset, fetchWeek, initialSessions]);
 
   // Tick para el bloque en vivo + línea "ahora" (cada segundo si hay sesión en curso)
-  const hasRunning = sessions.some((s) => !s.ended_at);
+  const hasRunning = raw.some((s) => !s.ended_at);
   useEffect(() => {
     if (!hasRunning) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -169,12 +171,7 @@ export function FocusWeek({
     const map = new Map<string, FocusSessionRow[]>();
     for (const d of days) map.set(dayKey(d), []);
     for (const s of sessions) {
-      const k = s.started_at.slice(0, 10);
-      // Agrupa por fecha local del inicio
-      const local = new Date(s.started_at);
-      const lk = dayKey(local);
-      if (map.has(lk)) map.get(lk)!.push(s);
-      else if (map.has(k)) map.get(k)!.push(s);
+      map.get(s.local_day)?.push(s);
     }
     return map;
   }, [sessions, days]);
@@ -187,7 +184,7 @@ export function FocusWeek({
   }, [byDay, days, now]);
 
   const weekTotal = dayTotals.reduce((a, b) => a + b, 0);
-  const todayKey = dayKey(new Date());
+  const todayKey = localDate(zone);
 
   function openSlot(day: Date, clientY: number, target: HTMLDivElement) {
     const rect = target.getBoundingClientRect();
@@ -215,7 +212,7 @@ export function FocusWeek({
     refreshPill();
   }
 
-  const rangeLabel = `${days[0].getDate()} – ${days[6].getDate()} ${new Intl.DateTimeFormat(lang, { month: "long" }).format(days[6])}`;
+  const rangeLabel=weekLabel(dayKey(days[0]),lang);
 
   return (
     <div className="flex flex-col gap-5">
@@ -258,7 +255,7 @@ export function FocusWeek({
                 <ChevronRight size={17} />
               </Button>
             </span>
-            <FocusManualModal
+            <FocusManualModal zone={zone}
               lists={lists}
               forcePreset={slot}
               onDone={() => {
@@ -319,10 +316,9 @@ export function FocusWeek({
                 const arr = (byDay.get(k) ?? []).slice().sort(
                   (a, b) => +new Date(a.started_at) - +new Date(b.started_at)
                 );
-                const isToday = k === dayKey(new Date(now));
+                const isToday = k === localDate(zone,now);
                 const nowMin = (() => {
-                  const n = new Date(now);
-                  return n.getHours() * 60 + n.getMinutes();
+                  return minutesInDay(now,zone);
                 })();
                 const lanes = layoutLanes(arr, now);
                 return (
@@ -349,12 +345,12 @@ export function FocusWeek({
                     )}
                     {arr.map((s) => {
                       const start = new Date(s.started_at);
-                      const startMin = start.getHours() * 60 + start.getMinutes();
+                      const startMin = minutesInDay(+start,zone);
                       const secs = sessionSecs(s, now);
                       const top = (startMin / 60) * ROW_H + 2;
                       const height = Math.max(30, (secs / 3600) * ROW_H - 4);
                       const color = s.task_lists?.color ?? "var(--accent)";
-                      const running = !s.ended_at;
+                      const running = s.provisional;
                       const lay = lanes.get(s.id) ?? { lane: 0, lanes: 1 };
                       return (
                         <button
@@ -405,7 +401,7 @@ export function FocusWeek({
         title={selected?.tasks?.title ?? t.focus.noTask}
         subtitle={
           selected
-            ? `${new Date(selected.started_at).toLocaleString(lang)} · ${formatElapsed(sessionSecs(selected, now))}`
+            ? `${new Date(selected.started_at).toLocaleString(lang,{timeZone:zone})} · ${formatElapsed(sessionSecs(selected, now))}`
             : ""
         }
         maxWidth="sm"

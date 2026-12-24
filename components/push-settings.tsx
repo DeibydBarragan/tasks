@@ -122,11 +122,7 @@ export function PushSettingsCard() {
     fd.set("notify_reminders", merged.notify_reminders ? "1" : "");
     fd.set("quiet_start", merged.quiet_start ?? "");
     fd.set("quiet_end", merged.quiet_end ?? "");
-    try {
-      fd.set("notify_tz", Intl.DateTimeFormat().resolvedOptions().timeZone ?? "");
-    } catch {
-      // sin zona
-    }
+
     startSaving(async () => {
       const res = await savePushPrefs(fd);
       if (res?.error){setPrefs(prefs);toast.danger(t.push.saveFail);}

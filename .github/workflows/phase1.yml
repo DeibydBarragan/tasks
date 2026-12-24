@@ -19,6 +19,7 @@ jobs:
       - run: npm test
       - run: npm run test:upgrade
       - run: npm run db:local
+      - run: npm run db:types -- --check
       - run: npx playwright install --with-deps chromium
       - run: npm run verify:local
       - if: always()

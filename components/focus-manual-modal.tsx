@@ -1,4 +1,5 @@
 "use client";
+import {localTime,localDate,minutesInDay} from "@/lib/time"
 import {useScopedTasks} from "./use-scoped-tasks"
 
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -10,25 +11,16 @@ import { useLang } from "@/components/language";
 import { createManualSession } from "@/actions/focus";
 import type { TaskList } from "@/lib/types";
 
-function toLocalInput(d: Date): { date: string; time: string } {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  const h = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return { date: `${y}-${m}-${day}`, time: `${h}:${min}` };
-}
-
 /** Crea una sesión manual: tarea + fecha + inicio/fin (ISO calculado en cliente). */
 export function FocusManualModal({
-  lists,
+  lists,zone,
   defaultDate,
   defaultStart,
   defaultEnd,
   forcePreset,
   onDone,
 }: {
-  lists: TaskList[];
+  lists: TaskList[];zone:string;
 
   defaultDate?: string;
   defaultStart?: string;
@@ -38,7 +30,7 @@ export function FocusManualModal({
 }) {
   const { t } = useLang();
   const now = useMemo(() => new Date(), []);
-  const init = useMemo(() => toLocalInput(now), [now]);
+  const minutes=minutesInDay(+now,zone);const init={date:localDate(zone,+now),time:String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")};
   const [isOpen, setIsOpen] = useState(false);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [date, setDate] = useState(defaultDate ?? init.date);
@@ -78,23 +70,12 @@ export function FocusManualModal({
     setIsOpen(true);
   }
 
-  function withOffset(dateStr: string, timeStr: string): Date {
-    // Offset explícito para que Safari/móvil no lo interprete como UTC.
-    const offMin = -new Date(`${dateStr}T${timeStr}:00`).getTimezoneOffset();
-    const sign = offMin >= 0 ? "+" : "-";
-    const abs = Math.abs(offMin);
-    const oh = String(Math.floor(abs / 60)).padStart(2, "0");
-    const om = String(abs % 60).padStart(2, "0");
-    return new Date(`${dateStr}T${timeStr}:00${sign}${oh}:${om}`);
-  }
-
   function handleSave() {
     if (!date || !start || !end) {
       setError(t.focus.saveFail);
       return;
     }
-    const started = withOffset(date, start);
-    const ended = withOffset(date, end);
+    let started,ended;try{started=new Date(localTime(date,start,zone));ended=new Date(localTime(date,end,zone))}catch{setError(t.focus.saveFail);return}
     if (!(ended.getTime() > started.getTime())) {
       setError(t.focus.saveFail);
       return;

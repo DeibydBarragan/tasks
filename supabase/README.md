@@ -1,4 +1,4 @@
-# Tasks · Operación de la fase 1
+# Tasks · Operación de las fases 1 y 2
 
 ## Verificar en un entorno local desechable
 
@@ -7,10 +7,12 @@ Usar Node 22, npm y Docker en modo Linux. Los puertos 54321 y 54322 deben perten
 ```sh
 npm ci
 npm run lint
+npx next typegen
 npm run typecheck
 npm test
 npm run test:upgrade
 npm run db:local
+npm run db:types -- --check
 npx playwright install chromium
 npm run verify:local
 ```
@@ -19,10 +21,10 @@ El script de verificación obtiene las claves efímeras de la CLI local y rechaz
 
 ## Instalación y migración
 
-1. En una base nueva aplicar en orden los cuatro archivos de [migrations](migrations). La primera migración reúne el esquema anterior y las tablas y preferencias de notificaciones. Los archivos SQL anteriores en este directorio quedan como referencia para la prueba de actualización.
+1. En una base nueva aplicar en orden los ocho archivos de [migrations](migrations). La primera migración reúne el esquema anterior y las tablas y preferencias de notificaciones. Los archivos SQL anteriores en este directorio quedan como referencia para la prueba de actualización.
 2. En una base existente, comprobar primero que el esquema coincide con la migración inicial, incluyendo checklist, estimación, sesiones, recordatorios y preferencias. Confirmar respaldo recuperable y ensayar la restauración en otra instancia. Registrar la migración inicial como aplicada únicamente si se verificó la equivalencia. No ejecutar un reinicio de base en un entorno con datos reales.
 3. Ejecutar [preflight.sql](preflight.sql) en una copia autorizada. Examinar cada resultado, guardar originales, resolver duplicados y relaciones ambiguas con su propietario y repetir la comprobación. Las migraciones se detienen ante sesiones o cadenas incoherentes. Nunca elegir una sesión para descartar automáticamente.
-4. Aplicar en orden integridad, lecturas y entregas, cada archivo dentro de una transacción. Confirmar que PostgREST reconoce las funciones nuevas. Publicar el servidor y la interfaz juntos. Recargar pestañas antiguas para evitar que llamen las acciones anteriores.
+4. Aplicar en orden integridad, lecturas y entregas para la fase 1. Para la fase 2 continuar con propiedad y eventos, cadenas y papelera, filtros y recuperación, cada archivo dentro de una transacción. Confirmar que PostgREST reconoce las funciones nuevas. Publicar el servidor y la interfaz juntos. Recargar pestañas antiguas para evitar que llamen las acciones anteriores.
 5. Verificar en una cuenta de prueba paginación, copia, edición cancelada, cambio de enfoque y permisos. Ante una discrepancia detener el flujo afectado, preservar la cola y comparar con la copia. Conservar las tablas nuevas durante la reversión de aplicación. No reactivar el antiguo cron ni reponer una copia encima de escrituras más recientes.
 
 ## Avisos y despliegue
@@ -40,9 +42,9 @@ select state, count(*), min(available_at) as oldest
 from tasks_private.deliveries group by state;
 ```
 
-## Contrato de copia v1
+## Contrato de copia v2
 
-`GET /api/export` requiere sesión. La respuesta JSON contiene app, versión, momento de corte, idioma, preferencias, conteos y cuatro colecciones. Cada tarea incluye checklist y referencias de cadena. Los IDs de tareas y listas relacionan sesiones y recordatorios. La descarga de Ajustes añade el tema del navegador y comprueba el tamaño de las cuatro colecciones. No incluye claves, suscripciones, credenciales ni la cola interna. Las partes temporales solo son legibles por el propietario durante 15 minutos y se retiran al terminar o en limpieza posterior. Una recepción interrumpida debe descartarse. El lector de restauración pertenece a la fase 2.
+`GET /api/export` requiere sesión. La respuesta JSON contiene app, versión, momento de corte, idioma, preferencias, conteos y siete colecciones, incluidas las de eventos, cadenas y pertenencias. Cada tarea incluye checklist y referencias de cadena. Los IDs de tareas y listas relacionan sesiones y recordatorios. La descarga de Ajustes añade el tema del navegador y comprueba el tamaño de las colecciones. No incluye claves, suscripciones, credenciales ni la cola interna. Las partes temporales solo son legibles por el propietario durante 15 minutos y se retiran al terminar o en limpieza posterior. Una recepción interrumpida debe descartarse. El lector acepta v1 y v2. Consultar [recuperación](../README.md#recuperación-y-fechas).
 
 ## Alcance de las comprobaciones
 

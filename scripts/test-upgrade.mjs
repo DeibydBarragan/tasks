@@ -14,13 +14,31 @@ const container = docker([
   "POSTGRES_HOST_AUTH_METHOD=trust",
   "postgres:16-alpine",
 ]);
-const query = (sql) =>
-  docker(["exec", "-i", container, "psql", "-XqAt", "-1", "-U", "postgres", "-v", "ON_ERROR_STOP=1"], sql);
+const query = (sql, database = "postgres") =>
+  docker(
+    [
+      "exec",
+      "-i",
+      container,
+      "psql",
+      "-XqAt",
+      "-d",
+      database,
+      "-1",
+      "-U",
+      "postgres",
+      "-v",
+      "ON_ERROR_STOP=1",
+    ],
+    sql,
+  );
 try {
   docker(["exec", container, "sh", "-c", "until pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done"]);
-  query(`create role anon;create role authenticated;create role service_role bypassrls;
+  query("create role anon;create role authenticated;create role service_role bypassrls;");
+  const auth = `
  create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);
- create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id',true)::uuid $$;`);
+ create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id',true)::uuid $$;`;
+  query(auth);
   const read = (name) => readFileSync("supabase/" + name + ".sql", "utf8");
   for (const source of [
     "schema",
@@ -56,6 +74,28 @@ try {
     () => query("update focus_sessions set ended_at=started_at-interval '1 second'"),
     /focus_consistent/,
   );
+  docker(["exec", container, "createdb", "-U", "postgres", "clean"]);
+  query(auth, "clean");
+  for (const name of readdirSync("supabase/migrations")
+    .filter((n) => n.endsWith(".sql"))
+    .sort()) {
+    query(readFileSync("supabase/migrations/" + name, "utf8"), "clean");
+  }
+  const schema = (database) =>
+    docker(["exec", container, "pg_dump", "-U", "postgres", "--schema-only", database])
+      .replaceAll("\r\n", "\n")
+      .split("\n")
+      .filter((line) => !line.startsWith("\\restrict") && !line.startsWith("\\unrestrict"))
+      .join("\n");
+  assert.equal(
+    schema("clean"),
+    schema("postgres"),
+    "Clean installation and upgrade must produce the same schema",
+  );
+  query("update tasks set deleted_at=now()-interval '31 days'");
+  assert.equal(query("select public.purge_expired_tasks()"), "1");
+  assert.equal(query("select public.purge_expired_tasks()"), "0");
+  assert.equal(query("select count(*) from task_events where task_id is null"), "2");
   console.log("Legacy upgrade, preflight and constraints passed");
 } finally {
   docker(["stop", "-t", "1", container]);

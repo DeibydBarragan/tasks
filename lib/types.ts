@@ -1,3 +1,4 @@
+import type { Database } from "./database.types";
 export const PALETTE_12 = [
   "#F97316",
   "#2563EB",
@@ -23,14 +24,7 @@ export type ChecklistItem = {
   done: boolean;
 };
 
-export type TaskList = {
-  id: string;
-  user_id: string;
-  name: string;
-  icon: string;
-  color: string;
-  position: number;
-  created_at: string;
+export type TaskList = Omit<Database["public"]["Tables"]["task_lists"]["Row"], "archived_at"> & {
   task_count?: number;
 };
 

@@ -5,16 +5,8 @@ import { AppShell } from "@/components/app-shell";
 import { FocusWeek } from "@/components/focus-week";
 import { getDictionary } from "@/lib/i18n/server";
 
-function mondayISO(d = new Date()): string {
-  const x = new Date(d);
-  const day = (x.getDay() + 6) % 7;
-  x.setDate(x.getDate() - day);
-  const y = x.getFullYear();
-  const m = String(x.getMonth() + 1).padStart(2, "0");
-  const dd = String(x.getDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
-}
-
+import {localDate,monday,midnight} from "@/lib/time"
+import {addDaysISO} from "@/lib/dates"
 export default async function SemanaPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
@@ -23,11 +15,11 @@ export default async function SemanaPage() {
     getStreak(),
     getTaskLists(),
   ]);
-  const mon = mondayISO();
-  const monDate = new Date(mon + "T12:00:00");
-  const nextMon = new Date(monDate);
-  nextMon.setDate(nextMon.getDate() + 7);
-  const sessions = (await getFocusRange(
+ const zone=profile?.zone??"UTC"
+ const mon=monday(localDate(zone))
+ const monDate=new Date(midnight(mon,zone))
+ const nextMon=new Date(midnight(addDaysISO(mon,7),zone))
+ const sessions = (await getFocusRange(
     monDate.toISOString(),
     nextMon.toISOString()
   )) as {
@@ -49,7 +41,7 @@ export default async function SemanaPage() {
       streak={streak}
       className="max-w-xl md:max-w-4xl lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[1536px]"
     >
-      <FocusWeek lists={lists} initialSessions={sessions} initialMonday={mon} />
+      <FocusWeek zone={zone} lists={lists} initialSessions={sessions} initialMonday={mon} />
     </AppShell>
   );
 }

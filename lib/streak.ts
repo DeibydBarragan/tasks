@@ -1,12 +1,8 @@
+import {addDaysISO} from "./dates";
 import { Streak } from "./types";
 
 function prevDayISO(iso: string): string {
-  const d = new Date(iso + "T12:00:00");
-  d.setDate(d.getDate() - 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return addDaysISO(iso,-1);
 }
 
 /**
@@ -41,9 +37,7 @@ export function computeGlobalTaskStreak(
     if (!prev) {
       run = 1;
     } else {
-      const expectedNext: Date = new Date(prev + "T12:00:00");
-      expectedNext.setDate(expectedNext.getDate() + 1);
-      const expectedISO: string = expectedNext.toISOString().slice(0, 10);
+      const expectedISO = addDaysISO(prev,1);
 
       if (date === expectedISO) {
         run += 1;

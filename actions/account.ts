@@ -50,3 +50,15 @@ export async function setPassword(formData: FormData) {
   }
   return success(null);
 }
+
+export async function saveRegionalPreferences(zone:string,retention:number){
+ const db=await createClient()
+ const {data:{user}}=await db.auth.getUser()
+ if(!user)return failure("auth")
+ if(!Number.isInteger(retention)||retention<1||retention>365)return failure("invalid")
+ try{new Intl.DateTimeFormat("es",{timeZone:zone})}catch{return failure("invalid")}
+ const {data,error}=await db.from("profiles").update({time_zone:zone,trash_days:retention}).eq("id",user.id).select("time_zone,trash_days").single()
+ if(error||!data)return dbFailure(error)
+ revalidatePath("/","layout")
+ return success(data)
+}

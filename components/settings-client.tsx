@@ -34,7 +34,7 @@ export function SettingsClient({
       const response = await fetch("/api/export", { cache: "no-store" });
       if (!response.ok) throw Error();
       const payload = await response.json();
-      for (const key of ["lists", "tasks", "sessions", "reminders"]) {
+      for (const key of ["lists", "tasks", "sessions", "reminders","chains","members","events"]) {
         if (!Array.isArray(payload[key]) || payload.counts[key] !== payload[key].length) throw Error();
       }
       payload.theme = getStoredTheme();

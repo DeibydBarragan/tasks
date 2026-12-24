@@ -233,11 +233,13 @@ it("respects preferences and quiet hours, recovers a lease and removes an invali
 it("exports an isolated snapshot without push keys and clears completed past API limits", async () => {
   const res = await download();
   const payload = await res.json();
-  expect(payload.counts).toEqual({ tasks: 2505, lists: 1, sessions: 2, reminders: 250 });
-  expect(payload.tasks.map((t: { id: string }) => t.id).sort()).toEqual([...ids].sort());
+  expect(payload.counts).toMatchObject({ tasks: 2506, lists: 1, sessions: 2, reminders: 251 });
+  expect(payload.tasks.filter((t:{deleted_at:string|null})=>t.deleted_at)).toHaveLength(1);
+  expect(payload.tasks.filter((t:{deleted_at:string|null})=>!t.deleted_at).map((t: { id: string }) => t.id).sort()).toEqual([...ids].sort());
   expect(JSON.stringify(payload)).not.toContain("p256dh");
   const other = await b.db.rpc("prepare_export");
   expect((await a.db.from("export_chunks").select().eq("token", other.data.token)).data).toEqual([]);
   expect((await clearCompleted()).affected).toBe(2101);
   expect((await getTaskPage({})).total).toBe(404);
+  expect((await getCompletedTaskDates()).size).toBeGreaterThanOrEqual(2101);
 });

@@ -13,12 +13,14 @@
     "test:integration": "vitest run --config vitest.integration.ts",
     "test:e2e": "playwright test",
     "test:upgrade": "node scripts/test-upgrade.mjs",
+    "db:types": "node scripts/database-types.mjs",
     "db:local": "npx --yes supabase@3.8.0 start -x studio,inbucket,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta",
     "verify:local": "node scripts/verify-local.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.2.6",
     "@heroui/styles": "^3.2.6",
+    "@js-temporal/polyfill": "^0.5.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "framer-motion": "^13.4.4",

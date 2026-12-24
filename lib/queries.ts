@@ -1,3 +1,4 @@
+import {validZone} from "./time";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { computeGlobalTaskStreak } from "@/lib/streak";
@@ -12,11 +13,11 @@ export const getUserAndProfile = cache(async () => {
   if (!user) return { supabase, user: null, profile: null };
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("name")
+    .select("name,time_zone,trash_days")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw Error("Profile unavailable");
-  return { supabase, user, profile: profile as { name: string | null } | null };
+  return { supabase, user, profile:profile?{name:profile.name as string|null,zone:validZone(profile.time_zone),hasZone:!!profile.time_zone,retention:profile.trash_days as number}:null };
 });
 const activity = cache(async () => {
   const { supabase, user } = await getUserAndProfile();
@@ -40,7 +41,7 @@ export async function getTaskLists(): Promise<TaskList[]> {
     const { data, error, count } = await supabase
       .from("task_lists")
       .select("*", { count: "exact" })
-      .eq("user_id", user.id)
+      .eq("user_id", user.id).is("archived_at",null)
       .order("position")
       .order("created_at")
       .order("id")

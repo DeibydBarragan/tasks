@@ -23,14 +23,14 @@ import { addDaysISO, shortDateLabel, formatHours } from "@/lib/dates";
 export function UpcomingClient({
   lists,
   tasks:initial,
-  today: serverToday,
+  today: serverToday, zone,
 }: {
   lists: TaskList[];
   tasks: Task[];
-  today: string;
+  today: string; zone: string;
 }) {
   const { lang, t } = useLang();
-  const today = useToday(serverToday);
+  const today = useToday(serverToday,zone);
  const tasks=useScopedTasks(initial,serverToday,today,{from:addDaysISO(today,1),to:addDaysISO(today,7),context:true});
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);

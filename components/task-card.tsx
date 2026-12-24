@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { Button, Spinner } from "@heroui/react";
 import { ArrowRight, CalendarDays, Check, CheckCircle2, Link2, Pencil, Timer, Workflow } from "lucide-react";
 import type { Task, TaskList } from "@/lib/types";
-import { setTaskStatus, deleteTask } from "@/actions/tasks";
+import { setTaskStatus, deleteTask,restoreTask } from "@/actions/tasks";
 import { DeleteModal } from "@/components/delete-modal";
 import { GlassModal } from "@/components/glass-modal";
 import { buildTaskChains, findChainForTask } from "@/lib/chains";
@@ -261,7 +261,13 @@ export const TaskCard = memo(function TaskCard({
           message={`«${task.title}» ${t.task.deleteMsg}`}
           ariaLabel={`${t.task.deleteTitle}: ${task.title}`}
           onConfirm={async () => {
-            if((await deleteTask(task.id,task.updated_at)).error){toast.danger(t.task.saveFail);return}
+            let result=await deleteTask(task.id,task.updated_at)
+ if(result.error==="activeFocus"){
+ if(!confirm(lang==="es"?"¿Terminar el enfoque y mover esta tarea a la papelera?":"End focus and move this task to Trash?"))return
+ result=await deleteTask(task.id,task.updated_at,true)
+ }
+ if(!result.ok){toast.danger(t.task.saveFail);return}
+ toast.success(lang==="es"?"Tarea en la papelera":"Moved to Trash",{actionProps:{children:lang==="es"?"Deshacer":"Undo",onPress:async()=>{if(!(await restoreTask(task.id)).ok)toast.danger(t.task.saveFail)}}})
           }}
         />
       </div>

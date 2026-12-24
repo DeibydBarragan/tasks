@@ -75,6 +75,19 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     expect(json.tasks).toHaveLength(506);
     expect(json.language).toBe("es");
     expect(["light", "dark"]).toContain(json.theme);
+    expect(json.version).toBe(2);
+    const picker = page.locator("input[type=file]");
+    for (const message of ["Restauración completada.", "Esta copia ya se importó."]) {
+      await picker.setInputFiles([]);
+      await picker.setInputFiles({
+        name: "backup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(json)),
+      });
+      await page.getByRole("button", { name: "Confirmar importación" }).click();
+      await expect(page.getByText(message, { exact: true })).toBeVisible({ timeout: 15000 });
+    }
+    expect((await (await page.request.get("/api/export")).json()).tasks).toHaveLength(1012);
     expect(errors).toEqual([]);
   } finally {
     await admin.auth.admin.deleteUser(user.id);

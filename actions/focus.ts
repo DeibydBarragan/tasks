@@ -162,14 +162,16 @@ export async function getFocusRange(fromISO: string, toISO: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return [];
+  const from=new Date(fromISO).toISOString(),to=new Date(toISO).toISOString()
+  if(from>=to)throw Error("Invalid period")
   const rows: unknown[] = [];
   for (;;) {
     const { data, error, count } = await supabase
       .from("focus_sessions")
       .select("*, tasks(title), task_lists(name, color)", { count: "exact" })
       .eq("user_id", user.id)
-      .gte("started_at", fromISO)
-      .lt("started_at", toISO)
+      .or("ended_at.is.null,ended_at.gt."+from)
+      .lt("started_at",to)
       .order("started_at")
       .order("id")
       .range(rows.length, rows.length + 199);

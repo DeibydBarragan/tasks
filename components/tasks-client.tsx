@@ -22,7 +22,7 @@ import type { SortOption, Task, TaskList } from "@/lib/types";
 import { applyTaskFilters } from "@/lib/task-filters";
 import { buildTaskChains } from "@/lib/chains";
 import { deleteList } from "@/actions/lists";
-import { clearCompleted } from "@/actions/tasks";
+import { archiveList,clearCompleted } from "@/actions/tasks";
 
 export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: TaskPage }) {
   const { lang, t } = useLang();
@@ -224,6 +224,7 @@ export function TasksClient({ lists, initial }: { lists: TaskList[]; initial: Ta
                 {activeList.name}
               </span>
               <span className="flex items-center gap-1">
+                <Button size="sm" variant="ghost" onPress={async()=>{if(!(await archiveList(activeList.id,true)).ok)toast.danger(t.task.saveFail);else setActiveListId("all")}}>{lang==="es"?"Archivar":"Archive"}</Button>
                 <ListFormModal list={activeList} triggerLabel={t.lists.edit} />
                 <DeleteModal
                   title={t.lists.deleteTitle}

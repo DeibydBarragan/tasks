@@ -1,4 +1,6 @@
 "use client";
+import {focusParts,midnight,} from "@/lib/time";
+import {toLocalISODate} from "@/lib/dates";
 import {toast} from "@heroui/react"
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -44,10 +46,10 @@ function secsOf(s: FocusSessionRow, now: number): number {
 }
 
 export function FocusCalendar({
-  lists,
+  lists,zone,
   today,
 }: {
-  lists: TaskList[];
+  lists: TaskList[];zone:string;
 
   today: string;
 }) {
@@ -57,33 +59,36 @@ export function FocusCalendar({
     y: Number(today.slice(0, 4)),
     m: Number(today.slice(5, 7)) - 1,
   }));
-  const [sessions, setSessions] = useState<FocusSessionRow[]>([]);
+  const [raw, setSessions] = useState<FocusSessionRow[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const cells = useMemo(() => monthCells(ym.y, ym.m), [ym]);
 
-  const fetchMonth = useCallback(async () => {
+ const start=midnight(toLocalISODate(new Date(ym.y,ym.m,1)),zone)
+ const finish=midnight(toLocalISODate(new Date(ym.y,ym.m+1,1)),zone)
+ const sessions=useMemo(()=>focusParts(raw,start,finish,zone,now),[raw,start,finish,zone,now])
+ const fetchMonth = useCallback(async () => {
     try {
-      const from = new Date(ym.y, ym.m, 1);
-      const to = new Date(ym.y, ym.m + 1, 1);
+      const from = new Date(start);
+      const to=new Date(finish);
       const res = await fetch(
         `/api/focus/range?from=${from.toISOString()}&to=${to.toISOString()}`,
         { cache: "no-store" }
       );
-      const json = (await res.json()) as { sessions: FocusSessionRow[] };
+      if(!res.ok)throw Error("Range unavailable"); const json = (await res.json()) as { sessions: FocusSessionRow[] };
       setSessions(json.sessions);
     } catch {
       // conserva
     }
-  }, [ym]);
+  }, [start,finish]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchMonth();
   }, [fetchMonth]);
 
-  const hasRunning = sessions.some((s) => !s.ended_at);
+  const hasRunning = raw.some((s) => !s.ended_at);
   useEffect(() => {
     if (!hasRunning) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -93,20 +98,12 @@ export function FocusCalendar({
   const byDate = useMemo(() => {
     const map = new Map<string, FocusSessionRow[]>();
     for (const s of sessions) {
-      const k = dayKeyLocal(s.started_at);
+      const k = s.local_day;
       if (!map.has(k)) map.set(k, []);
       map.get(k)!.push(s);
     }
     return map;
   }, [sessions]);
-
-  function dayKeyLocal(iso: string): string {
-    const d = new Date(iso);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  }
 
   function shift(delta: number) {
     setYm((prev) => {
@@ -165,7 +162,7 @@ export function FocusCalendar({
                 <ChevronRight size={17} />
               </button>
             </span>
-            <FocusManualModal
+            <FocusManualModal zone={zone}
               lists={lists}
               onDone={() => {
                 fetchMonth();
@@ -281,16 +278,16 @@ export function FocusCalendar({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">
                       {s.tasks?.title ?? t.focus.noTask}
-                      {!s.ended_at && (
+                      {s.provisional && (
                         <span className="ml-1.5 text-[10px] font-bold uppercase text-danger">
                           · {t.focus.liveBlock}
                         </span>
                       )}
                     </span>
                     <span className="block text-[11px] text-muted tabular-nums">
-                      {new Date(s.started_at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}
+                      {new Date(s.started_at).toLocaleTimeString(lang, { timeZone:zone,hour: "2-digit", minute: "2-digit" })}
                       {s.ended_at
-                        ? ` – ${new Date(s.ended_at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}`
+                        ? ` – ${new Date(s.ended_at).toLocaleTimeString(lang, { timeZone:zone,hour: "2-digit", minute: "2-digit" })}`
                         : ""}
                       {" · "}
                       {formatElapsed(secsOf(s, now))}

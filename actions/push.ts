@@ -124,7 +124,7 @@ export async function savePushPrefs(formData: FormData) {
     quiet_start: norm(parsed.data.quiet_start),
     quiet_end: norm(parsed.data.quiet_end),
   };
-  if (parsed.data.notify_tz) update.notify_tz = parsed.data.notify_tz;
+
   const { data, error } = await supabase
     .from("profiles")
     .update(update)

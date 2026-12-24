@@ -93,7 +93,7 @@ async function change(op: string, args: Record<string, unknown>) {
   if (!user) return failure("auth");
   const { data, error } = await db.rpc("task_change", { op, args });
   if (error || !data) return dbFailure(error);
-  revalidateTasks();
+  revalidateTasks();revalidatePath("/ajustes");revalidatePath("/enfoque","layout");
   return success(data.row as Task | undefined, data.affected);
 }
 function save(fd: FormData, id?: string, link?: { target: string; side: string; targetVersion?: string }) {
@@ -178,7 +178,7 @@ export async function moveTodayTaskToTomorrow(id: string, today: string) {
     .from("tasks")
     .update({ due_date: addDaysISO(today, 1), updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", user.id)
+    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
     .eq("status", "pending")
     .eq("due_date", today)
     .select("*")
@@ -198,7 +198,7 @@ export async function setTodayChecklistItem(id: string, itemId: string, done: bo
     .from("tasks")
     .select("checklist, updated_at, status")
     .eq("id", id)
-    .eq("user_id", user.id)
+    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
     .maybeSingle();
   if (readError) return dbFailure(readError);
   if (!task || task.status !== "pending") return failure("saveFail");
@@ -211,7 +211,7 @@ export async function setTodayChecklistItem(id: string, itemId: string, done: bo
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("user_id", user.id)
+    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
     .eq("status", "pending");
   update = task.updated_at ? update.eq("updated_at", task.updated_at) : update.is("updated_at", null);
   const { data, error } = await update.select("*").maybeSingle();
@@ -220,8 +220,8 @@ export async function setTodayChecklistItem(id: string, itemId: string, done: bo
   return success(data);
 }
 
-export async function deleteTask(id: string, version?: string) {
-  return change("delete", { id, version });
+export async function deleteTask(id: string, version?: string,stopActive=false) {
+  return change("delete", { id, version,stopActive });
 }
 export async function clearCompleted() {
   return change("clear", {});
@@ -287,7 +287,7 @@ async function patch(id: string, values: Partial<Task>) {
     .from("tasks")
     .update({ ...values, updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", user.id)
+    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
     .select()
     .maybeSingle();
   if (error || !data) return dbFailure(error);
@@ -307,4 +307,17 @@ export async function reorderTasks(ids: string[], sort: import("@/lib/types").So
   if (data.length !== ids.length) return failure("notFound");
   if (!orderRespectsSort(data, sort, await getLang())) return failure("orderConflict");
   return change("reorder", { ids });
+}
+
+export async function restoreTask(id:string,standalone=false){return change("restore",{id,standalone})}
+export async function archiveList(id:string,archive:boolean){return change("archive_list",{id,archive})}
+export async function emptyTrash(confirm:string){return change("empty",{confirm})}
+
+export async function recoveryPage(after?:string){
+ const db=await createClient()
+ const {data:{user}}=await db.auth.getUser()
+ if(!user)throw Error("auth")
+ const {data,error}=await db.rpc("recovery_page",{after_id:after??null})
+ if(error||!data)throw Error("Recovery unavailable")
+ return data as {trash:{title:string;id:string;deleted_at:string}[],archives:{name:string;id:string}[],total:number}
 }

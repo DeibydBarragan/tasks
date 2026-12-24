@@ -1,4 +1,6 @@
 "use client";
+import {focusParts,midnight,localDate,dayOffset,weekLabel} from "@/lib/time";
+import {toLocalISODate} from "@/lib/dates";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@heroui/react";
@@ -35,16 +37,16 @@ function dayLabel(d: Date, lang: Lang): string {
   return new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric" }).format(d);
 }
 
-export function FocusReports({ lists }: { lists: TaskList[] }) {
+export function FocusReports({ lists,zone }: { lists: TaskList[];zone:string }) {
   const { lang, t } = useLang();
   const { refresh: refreshPill } = useFocus();
   const [period, setPeriod] = useState<Period>("week");
   const [groupBy, setGroupBy] = useState<GroupBy>("list");
   const [offset, setOffset] = useState(0);
-  const [sessions, setSessions] = useState<FocusSessionRow[]>([]);
+  const [raw, setSessions] = useState<FocusSessionRow[]>([]);
 
   const range = useMemo(() => {
-    const now = new Date();
+    const now=new Date(localDate(zone)+"T12:00:00");
     if (period === "week") {
       const mon = mondayOf(new Date(now.setDate(now.getDate() + offset * 7)));
       const end = new Date(mon);
@@ -54,20 +56,25 @@ export function FocusReports({ lists }: { lists: TaskList[] }) {
     const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
     const end = new Date(now.getFullYear(), now.getMonth() + offset + 1, 1);
     return { from: first, to: end };
-  }, [period, offset]);
+  }, [period,offset,zone]);
 
-  const fetchRange = useCallback(async () => {
+ const start=midnight(toLocalISODate(range.from),zone)
+ const finish=midnight(toLocalISODate(range.to),zone)
+ const [now,setNow]=useState(()=>Date.now())
+ useEffect(()=>{if(!raw.some(s=>!s.ended_at))return;const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer)},[raw])
+ const sessions=useMemo(()=>focusParts(raw,start,finish,zone,now),[raw,start,finish,zone,now])
+ const fetchRange = useCallback(async () => {
     try {
       const res = await fetch(
-        `/api/focus/range?from=${range.from.toISOString()}&to=${range.to.toISOString()}`,
+        `/api/focus/range?from=${new Date(start).toISOString()}&to=${new Date(finish).toISOString()}`,
         { cache: "no-store" }
       );
-      const json = (await res.json()) as { sessions: FocusSessionRow[] };
+      if(!res.ok)throw Error("Range unavailable"); const json = (await res.json()) as { sessions: FocusSessionRow[] };
       setSessions(json.sessions);
     } catch {
       // conserva
     }
-  }, [range]);
+  }, [start,finish]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -84,15 +91,15 @@ export function FocusReports({ lists }: { lists: TaskList[] }) {
         buckets.push({ label: dayLabel(d, lang), secs: 0 });
       }
       for (const s of sessions) {
-        const idx = Math.floor((+new Date(s.started_at) - +range.from) / 86400000);
+        const idx = dayOffset(toLocalISODate(range.from),s.local_day);
         if (idx >= 0 && idx < 7) buckets[idx].secs += secsOf(s);
       }
     } else {
-      const totalDays = Math.round((+range.to - +range.from) / 86400000);
+      const totalDays = dayOffset(toLocalISODate(range.from),toLocalISODate(range.to));
       const weeks = Math.ceil(totalDays / 7);
       for (let w = 0; w < weeks; w++) buckets.push({ label: `W${w + 1}`, secs: 0 });
       for (const s of sessions) {
-        const idx = Math.min(weeks - 1, Math.floor((+new Date(s.started_at) - +range.from) / (7 * 86400000)));
+        const idx = Math.min(weeks - 1, Math.floor(dayOffset(toLocalISODate(range.from),s.local_day)/7));
         if (idx >= 0) buckets[idx].secs += secsOf(s);
       }
     }
@@ -148,7 +155,7 @@ export function FocusReports({ lists }: { lists: TaskList[] }) {
 
   const periodLabel =
     period === "week"
-      ? `${range.from.getDate()} – ${range.to.getDate() - 1} ${new Intl.DateTimeFormat(lang, { month: "long" }).format(range.to)}`
+      ? weekLabel(toLocalISODate(range.from),lang)
       : new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }).format(range.from);
 
   return (
@@ -192,7 +199,7 @@ export function FocusReports({ lists }: { lists: TaskList[] }) {
                 <ChevronRight size={17} />
               </Button>
             </span>
-            <FocusManualModal
+            <FocusManualModal zone={zone}
               lists={lists}
               onDone={() => {
                 fetchRange();

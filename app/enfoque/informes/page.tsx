@@ -20,7 +20,7 @@ export default async function InformesEnfoquePage() {
       streak={streak}
       className="max-w-xl md:max-w-4xl lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[1536px]"
     >
-      <FocusReports lists={lists} />
+      <FocusReports zone={profile?.zone??"UTC"} lists={lists} />
     </AppShell>
   );
 }

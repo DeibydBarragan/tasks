@@ -37,14 +37,14 @@ function monthCells(year: number, month: number): (string | null)[] {
 export function CalendarView({
   lists,
   tasks:initial,
-  today: serverToday,
+  today: serverToday, zone,
 }: {
   lists: TaskList[];
   tasks: Task[];
-  today: string;
+  today: string; zone: string;
 }) {
   const { lang, t } = useLang();
-  const today = useToday(serverToday);
+  const today = useToday(serverToday,zone);
   const [ym, setYm] = useState(() => ({
     y: Number(today.slice(0, 4)),
     m: Number(today.slice(5, 7)) - 1,

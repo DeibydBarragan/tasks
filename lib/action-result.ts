@@ -14,7 +14,7 @@ export function success<T>(data: T, affected = 1) {
 export function dbFailure(e: { message: string; code?: string } | null) {
   if (!e || e.code === "P0002") return failure("notFound");
   const result = failure(
-    ["cycle", "conflict", "notFound", "auth"].includes(e.message)
+    ["activeFocus","cycle", "conflict", "notFound", "auth"].includes(e.message)
       ? e.message
       : e.code === "23505"
         ? "conflict"

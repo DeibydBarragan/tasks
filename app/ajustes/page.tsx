@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getDictionary } from "@/lib/i18n/server";
 import { getStreak, getUserAndProfile } from "@/lib/queries";
 import { AppShell } from "@/components/app-shell";
+import {Recovery} from "@/components/recovery"
 import { SettingsClient } from "@/components/settings-client";
 import { FadeIn } from "@/components/animated";
 
@@ -24,6 +25,7 @@ export default async function AjustesPage() {
           email={user.email ?? null}
           hasPassword={providers.includes("email")}
         />
+<Recovery zone={profile?.hasZone?profile.zone:""} retention={profile?.retention??30}/>
       </FadeIn>
     </AppShell>
   );
