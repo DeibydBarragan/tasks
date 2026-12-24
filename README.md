@@ -63,3 +63,22 @@ Los tiempos de autenticación llegan hasta las cabeceras de Supabase. El total i
 ### Idioma de los avisos
 
 Cada navegador guarda en Cache Storage solo las etiquetas traducidas para los avisos. Al cambiar el idioma se actualizan también los textos que utiliza el trabajador de servicio con las pestañas cerradas. Si el almacenamiento está bloqueado o aún no se ha abierto esta versión, el aviso conserva el texto en español enviado por el servidor.
+
+### Verificación de la fase 3
+
+La aplicación organiza los flujos en `features/tasks`, `features/chains`, `features/focus`, `features/calendar`, `features/notifications`, `features/lists` y `features/analytics`. Los controles comunes están en `components/ui`. Los diccionarios por módulo se comprueban al ejecutar TypeScript.
+
+- `npm run verify:local` ejecuta integración, compilación y recorridos de Chromium con Supabase local. Las cuentas y fechas son de prueba. Los recorridos táctiles emulan una pantalla de 390 × 844.
+- `npm run measure:local -- --render` comprueba además la separación entre autenticación del proxy y del renderizado en Hoy, Próximos, Tareas, Calendario, las tres rutas de enfoque y Ajustes. En Ajustes verifica que el documento inicial no descargue tareas, opciones ni papelera. La recuperación se carga al abrirla.
+- `node scripts/measure-cards.mjs` requiere Chromium de Playwright y acceso al commit local `809bd40`. Monta ambas matrices en React de producción con la misma distribución sintética. El contador sustituye el cuerpo de las tarjetas y se omiten los controles auxiliares. Se miden las invocaciones iniciales solicitadas por la matriz. El ensayo excluye el coste de pintar las tarjetas y la hidratación.
+- `npm run measure:local -- --plans` ejecuta EXPLAIN ANALYZE con el rol autenticado y 5.000 tareas distribuidas en 365 fechas. Evalúa las consultas de acceso a filas. El optimizador local eligió `task_active` para el día, `tasks_user_due_date_idx` para el intervalo de calendario, `tasks_active_order` para el vecino y la clave primaria para las opciones por ID. Los planes pueden variar según la distribución y el número de propietarios.
+
+| Tareas | Tarjetas iniciales en fase 2 | Tarjetas iniciales en fase 3 |
+| ---: | ---: | ---: |
+| 50 | 50 | 50 |
+| 500 | 500 | 80 |
+| 5.000 | 5.000 | 80 |
+
+El temporizador comunica únicamente una señal de cambio entre pestañas. Cada pestaña visible lee su sesión autenticada al recibirla, al recuperar visibilidad y cada 90 segundos. Se conserva este mecanismo para evitar publicar los detalles de las sesiones por Realtime. El coste es una demora de hasta un intervalo para detectar cambios en otro dispositivo si la pestaña sigue visible y conectada.
+
+La ordenación local usa los mismos desempates del cursor de PostgreSQL. El título se compara en minúsculas según la configuración del entorno de prueba. Revisar la equivalencia si cambia la configuración regional de la base. Los filtros por lista cuentan todas las pendientes que coinciden con la búsqueda y el intervalo, independientemente de la página. Las tareas de contexto no aportan progreso ni horas a la selección. Los controles de orden y Alt + flechas se limitan al mismo estado y grupo del criterio seleccionado.

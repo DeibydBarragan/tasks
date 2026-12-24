@@ -26,7 +26,7 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     await page.getByRole("button", { name: /Ver más/ }).click();
     await expect(page.getByText("Sample 430", { exact: true })).toBeVisible();
     for (const name of ["Tablero", "Flujos", "Lista"]) {
-      await page.getByRole("group", { name: "view" }).getByRole("button", { name, exact: true }).click();
+      await page.getByRole("group", { name: "Vista" }).getByRole("button", { name, exact: true }).click();
       await expect(page.getByRole("button", { name: /Ver más.*425/ })).toBeVisible();
       await expect(page.getByText("Sample 430", { exact: true }).first()).toBeVisible();
       await expect(page.getByText("Sample 0", { exact: true })).toHaveCount(0);

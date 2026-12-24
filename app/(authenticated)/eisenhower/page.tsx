@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getMatrixPages, getTaskLists, getUserAndProfile } from "@/lib/queries";
-import { EisenhowerMatrix } from "@/components/eisenhower-matrix";
+import { EisenhowerMatrix } from "@/features/tasks/eisenhower-matrix";
 
 export default async function EisenhowerPage() {
   const { user } = await getUserAndProfile();

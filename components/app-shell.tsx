@@ -1,10 +1,10 @@
 "use client";
 
-import { TodayContext, useToday } from "./use-today";
+import { TodayContext, useToday } from "@/components/use-today";
 import { AppNav } from "@/components/app-nav";
 import { LanguageProvider } from "@/components/language";
-import { MotionProvider } from "@/components/animated";
-import { FocusProvider } from "@/components/focus-provider";
+import { MotionProvider } from "@/components/ui/animated";
+import { FocusProvider } from "@/features/focus/focus-provider";
 import { signOut } from "@/actions/auth";
 import type { Streak } from "@/lib/types";
 import type { Lang } from "@/lib/i18n/dictionaries";

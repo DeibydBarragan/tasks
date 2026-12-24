@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getUserAndProfile } from "@/lib/queries";
 import { Recovery } from "@/components/recovery";
 import { SettingsClient } from "@/components/settings-client";
-import { FadeIn } from "@/components/animated";
+import { FadeIn } from "@/components/ui/animated";
 
 export default async function AjustesPage() {
   const { user, profile } = await getUserAndProfile();

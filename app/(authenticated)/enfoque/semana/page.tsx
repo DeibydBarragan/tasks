@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { getFocusRange } from "@/actions/focus";
-import { FocusWeek } from "@/components/focus-week";
+import { FocusWeek } from "@/features/focus/focus-week";
 
 import { localDate, monday, midnight } from "@/lib/time";
 import { addDaysISO } from "@/lib/dates";

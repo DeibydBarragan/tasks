@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Inter } from "next/font/google";
-import { ToastProvider } from "@/components/toast-provider";
+import { ToastProvider } from "@/components/ui/toast-provider";
 import {LANG_COOKIE} from "@/lib/i18n/dictionaries";
 import { cookies } from "next/headers";
-import { ServiceWorkerRegister } from "@/components/sw-register";
+import { ServiceWorkerRegister } from "@/features/notifications/sw-register";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });

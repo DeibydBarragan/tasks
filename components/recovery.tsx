@@ -4,7 +4,7 @@ import { Button, toast } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { restoreTask, archiveList, emptyTrash, recoveryPage } from "@/actions/tasks";
 import { saveRegionalPreferences } from "@/actions/account";
-import { useLang } from "./language";
+import { useLang } from "@/components/language";
 import { readBackup, maxBackupSize } from "@/lib/backup";
 
 export function Recovery({ zone, retention }: { zone: string; retention: number }) {

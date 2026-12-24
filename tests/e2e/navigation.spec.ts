@@ -80,6 +80,20 @@ test("keeps the active clock across routes, shows overdue tasks and restores mod
     await page.waitForURL("**/login");
     await page.goto("/ajustes");
     await expect(page).toHaveURL(/login/);
+    const other = await account();
+    try {
+      await page.locator("input[name=email]").fill(other.email);
+      await page.locator("input[name=password]").fill(other.password);
+      await page.locator("button[type=submit]").first().click();
+      await page.waitForURL("**/hoy");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(review).toHaveCount(0);
+      await page.goto("/tareas");
+      await expect(page.getByText("My draft", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Detener", exact: true })).toHaveCount(0);
+    } finally {
+      await admin.auth.admin.deleteUser(other.id);
+    }
   } finally {
     await admin.auth.admin.deleteUser(user.id);
   }

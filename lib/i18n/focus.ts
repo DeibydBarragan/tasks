@@ -1,5 +1,8 @@
 export const es = {
   focus: {
+    stopError: "No se pudo detener la sesión. Revisa el reloj y vuelve a intentarlo.",
+    rangeError: "No se pudieron cargar las sesiones de este periodo.",
+    retry: "Reintentar",
     freeTitle: "Enfoque libre",
     minimize: "Minimizar enfoque",
     todayProgress: "Progreso de hoy",
@@ -50,6 +53,9 @@ export const es = {
 
 export const en: typeof es = {
   focus: {
+    stopError: "Unable to stop the session. Check the timer and try again.",
+    rangeError: "Could not load sessions for this period.",
+    retry: "Retry",
     freeTitle: "Free focus",
     minimize: "Minimize focus",
     todayProgress: "Today's progress",

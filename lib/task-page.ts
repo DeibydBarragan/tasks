@@ -35,3 +35,12 @@ export async function collectPages<T>(
     cursor = page.cursor;
   }
 }
+
+/** Keep one copy per ID. A matching row always takes precedence over its chain context. */
+export function appendTaskPage(previous: TaskPage, next: TaskPage): TaskPage {
+  const items = new Map([...previous.items, ...next.items].map((task) => [task.id, task]));
+  if (items.size <= previous.items.length && items.size < next.total) throw Error("Page unchanged");
+  const context = new Map([...previous.context, ...next.context].map((task) => [task.id, task]));
+  for (const id of items.keys()) context.delete(id);
+  return { ...next, items: [...items.values()], context: [...context.values()] };
+}

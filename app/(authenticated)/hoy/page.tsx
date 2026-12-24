@@ -1,7 +1,7 @@
 import { localDate } from "@/lib/time";
 import { redirect } from "next/navigation";
 import { getTasks, getTaskLists, getUserAndProfile } from "@/lib/queries";
-import { TodayClient } from "@/components/today-client";
+import { TodayClient } from "@/features/tasks/today-client";
 
 export default async function HoyPage() {
   const { user, profile } = await getUserAndProfile();

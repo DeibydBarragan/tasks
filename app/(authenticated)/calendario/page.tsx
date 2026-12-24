@@ -2,7 +2,7 @@ import { localDate } from "@/lib/time";
 import { redirect } from "next/navigation";
 import { getTasks, getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { monthRange } from "@/lib/dates";
-import { CalendarView } from "@/components/calendar-view";
+import { CalendarView } from "@/features/calendar/calendar-view";
 
 export default async function CalendarioPage() {
   const { user, profile } = await getUserAndProfile();

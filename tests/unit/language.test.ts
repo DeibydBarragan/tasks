@@ -51,3 +51,11 @@ it("uses the last device language for reminders and summaries and falls back wit
   entries.clear();
   expect(await send({ title: "Recordatorio", body: "Cita" })).toEqual(["Recordatorio", expect.objectContaining({ body: "Cita" })]);
 });
+
+it("explains invalid task fields without exposing backend messages", () => {
+  for (const t of Object.values(dictionaries)) {
+    expect(taskSaveError("invalid.estimated_hours", t)).toBe(t.validation.estimated_hours);
+    expect(taskSaveError("invalid.title", t)).toContain("120");
+    expect(taskSaveError("invalid.unknown", t)).toBe(t.task.saveFail);
+  }
+});

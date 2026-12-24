@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { parseTaskInput, normEmpty } from "@/features/tasks/validation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { failure, success, dbFailure } from "@/lib/action-result";
@@ -12,76 +13,6 @@ const TASK_PATHS = ["/hoy", "/proximos", "/tareas", "/eisenhower", "/calendario"
 function revalidateTasks(paths: string[] = TASK_PATHS) {
   for (const p of paths) revalidatePath(p);
   revalidatePath("/(authenticated)", "layout");
-}
-
-const taskSchema = z.object({
-  title: z.string().trim().min(1, "needTitle").max(120),
-  description: z.string().trim().max(2000).nullable(),
-  list_id: z.string().uuid().nullable().or(z.literal("")),
-  due_date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .or(z.literal("")),
-  due_time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-    .nullable()
-    .or(z.literal("")),
-  priority: z.coerce.number().int().min(1).max(4),
-  is_urgent: z.boolean(),
-  is_important: z.boolean(),
-  next_task_id: z.string().uuid().nullable().or(z.literal("")).optional(),
-  previous_task_id: z.string().uuid().nullable().or(z.literal("")).optional(),
-  estimated_hours: z.number().min(0).max(999).nullable(),
-  reminders: z
-    .array(z.object({ id: z.string().uuid().nullable(), at: z.string().datetime({ offset: true }) }))
-    .max(10)
-    .optional(),
-  checklist: z
-    .array(
-      z.object({
-        id: z.string().min(1).max(40),
-        text: z.string().trim().min(1).max(120),
-        done: z.boolean(),
-      }),
-    )
-    .max(30)
-    .optional(),
-});
-
-function normEmpty(v: string | null | undefined | ""): string | null {
-  if (!v) return null;
-  const t = v.trim();
-  return t ? t : null;
-}
-
-function json(fd: FormData, key: string) {
-  if (!fd.has(key)) return undefined;
-  try {
-    return JSON.parse(String(fd.get(key)));
-  } catch {
-    return null;
-  }
-}
-function parseTaskInput(formData: FormData) {
-  const hoursRaw = String(formData.get("estimated_hours") ?? "").trim();
-  const hoursNum = hoursRaw === "" ? null : Math.round(Number(hoursRaw) * 10) / 10;
-  return taskSchema.safeParse({
-    title: String(formData.get("title") ?? ""),
-    description: normEmpty(String(formData.get("description") ?? "")),
-    list_id: String(formData.get("list_id") ?? ""),
-    due_date: String(formData.get("due_date") ?? ""),
-    due_time: String(formData.get("due_time") ?? ""),
-    priority: Number(formData.get("priority") ?? 4),
-    is_urgent: formData.get("is_urgent") === "1" || formData.get("is_urgent") === "on",
-    is_important: formData.get("is_important") === "1" || formData.get("is_important") === "on",
-    next_task_id: String(formData.get("next_task_id") ?? ""),
-    previous_task_id: String(formData.get("previous_task_id") ?? ""),
-    estimated_hours: hoursNum,
-    reminders: json(formData, "reminders"),
-    checklist: json(formData, "checklist"),
-  });
 }
 
 async function change(op: string, args: Record<string, unknown>) {
@@ -101,7 +32,8 @@ function save(fd: FormData, id?: string, link?: { target: string; side: string; 
   const parsed = parseTaskInput(fd);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return failure(issue.message === "needTitle" ? "needTitle" : "saveFail", String(issue.path[0]));
+    const field = String(issue.path[0]);
+    return failure(issue.message === "needTitle" ? "needTitle" : "invalid." + field, field);
   }
   const { reminders, previous_task_id, next_task_id, checklist, ...task } = parsed.data;
   if (id && (!fd.get("version") || !checklist)) return failure("conflict");
@@ -312,7 +244,8 @@ export async function disconnectTasks(id: string, version?: string) {
 export async function unchainTask(id: string, version?: string) {
   return change("move", { id, version, side: "detach" });
 }
-async function patch(id: string, values: Partial<Task>) {
+async function patch(id: string, values: Partial<Task>, version: string) {
+  if (!version) return failure("conflict");
   const db = await createClient();
   const {
     data: { user },
@@ -321,21 +254,22 @@ async function patch(id: string, values: Partial<Task>) {
   const { data, error } = await db
     .from("tasks")
     .update({ ...values, updated_at: new Date().toISOString() })
+    .eq("updated_at", version)
     .eq("id", id)
     .eq("user_id", user.id)
     .is("deleted_at", null)
     .is("archived_at", null)
     .select()
     .maybeSingle();
-  if (error || !data) return dbFailure(error);
+  if (error || !data) return error ? dbFailure(error) : failure("conflict");
   revalidateTasks();
   return success(data);
 }
-export async function moveTaskList(id: string, listId: string | null) {
-  return patch(id, { list_id: listId });
+export async function moveTaskList(id: string, listId: string | null, version: string) {
+  return patch(id, { list_id: listId }, version);
 }
-export async function moveTaskQuadrant(id: string, isUrgent: boolean, isImportant: boolean) {
-  return patch(id, { is_urgent: isUrgent, is_important: isImportant });
+export async function moveTaskQuadrant(id: string, isUrgent: boolean, isImportant: boolean, version: string) {
+  return patch(id, { is_urgent: isUrgent, is_important: isImportant }, version);
 }
 type OrderAnchor = Pick<Task, "id" | "updated_at">;
 export async function reorderTasks(

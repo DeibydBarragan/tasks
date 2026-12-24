@@ -36,6 +36,10 @@ try {
       [user.id, count + 1, size],
     );
     count = size;
+    if (process.argv.includes("--plans")) {
+      if (size === 5000) await reviewPlans(sql, user.id);
+      continue;
+    }
     if (probe) {
       await probe.measure(size);
       continue;
@@ -95,4 +99,45 @@ try {
   await sql.end();
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) throw error;
+}
+
+// Use the same active view and RLS role as the application. Never persist synthetic data.
+async function reviewPlans(db, owner) {
+  await db.query("begin");
+  try {
+    await db.query(
+      `update public.tasks set due_date = date '2026-01-01' + ((position / 1024) % 365)
+      where user_id = $1`,
+      [owner],
+    );
+    await db.query("analyze public.tasks");
+    await db.query("select set_config('request.jwt.claim.sub', $1, true)", [owner]);
+    await db.query("set local role authenticated");
+    const queries = {
+      today:
+        "select id from tasks_private.active_tasks where user_id = auth.uid() and status = 'pending' and due_date = date '2026-01-04'",
+      calendar:
+        "select id from tasks_private.active_tasks where user_id = auth.uid() and due_date between date '2026-02-23' and date '2026-04-05'",
+      neighbor:
+        "select id from tasks_private.active_tasks where user_id = auth.uid() and status = 'pending' and position > 1024000 order by position, id limit 1",
+      options:
+        "select id,title from tasks_private.active_tasks where user_id = auth.uid() order by id limit 31",
+    };
+    for (const [name, query] of Object.entries(queries)) {
+      const { rows } = await db.query("explain (analyze, buffers, format json) " + query);
+      const plan = rows[0]["QUERY PLAN"][0];
+      const indexes = [];
+      const inspect = (node) => {
+        if (node["Index Name"]) indexes.push(node["Index Name"]);
+        node.Plans?.forEach(inspect);
+      };
+      inspect(plan.Plan);
+      assert.ok(plan.Plan["Actual Rows"] > 0);
+      console.log(
+        JSON.stringify({ name, rows: plan.Plan["Actual Rows"], indexes, ms: plan["Execution Time"] }),
+      );
+    }
+  } finally {
+    await db.query("rollback");
+  }
 }

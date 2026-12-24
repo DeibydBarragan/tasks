@@ -44,7 +44,47 @@ export async function startRenderProbe(login) {
   const p95 = (values) => +values.sort((a, b) => a - b)[18].toFixed(1);
   return {
     async measure(size) {
-      const times = [], proxy = [], renderAuth = [];
+      if (size === 50) {
+        for (const route of [
+          "ajustes",
+          "hoy",
+          "proximos",
+          "calendario",
+          "tareas",
+          "enfoque/semana",
+          "enfoque/informes",
+          "enfoque/calendario",
+        ]) {
+          calls = [];
+          const response = await fetch(base + "/" + route, { headers: { cookie }, redirect: "manual" });
+          assert.equal(response.status, 200, route);
+          const html = await response.text();
+          const count = (path) => calls.filter((entry) => entry.path === path).length;
+          assert.equal(count("/auth/v1/user"), 2, route);
+          assert.equal(count("/rest/v1/profiles"), 1, route);
+          assert.equal(count("/rest/v1/tasks"), 0, route);
+          assert.equal(
+            count("/rest/v1/rpc/task_page"),
+            ["hoy", "proximos", "calendario", "tareas"].includes(route) ? 1 : 0,
+            route,
+          );
+          if (route === "ajustes") {
+            assert.ok(!html.includes("Synthetic "));
+            assert.equal(
+              count("/rest/v1/rpc/task_choices") +
+                count("/rest/v1/rpc/matrix_pages") +
+                count("/rest/v1/rpc/recovery_page"),
+              0,
+            );
+          }
+          console.log(
+            JSON.stringify({ route, calls: calls.length, taskPages: count("/rest/v1/rpc/task_page") }),
+          );
+        }
+      }
+      const times = [],
+        proxy = [],
+        renderAuth = [];
       let bytes;
       for (let i = 0; i <= 20; i++) {
         calls = [];
@@ -65,8 +105,16 @@ export async function startRenderProbe(login) {
           renderAuth.push(users[1].ms);
         }
       }
-      console.log(JSON.stringify({ size, mode: "render", bytes, proxyAuthP95: p95(proxy),
-        renderAuthP95: p95(renderAuth), htmlP95: p95(times) }));
+      console.log(
+        JSON.stringify({
+          size,
+          mode: "render",
+          bytes,
+          proxyAuthP95: p95(proxy),
+          renderAuthP95: p95(renderAuth),
+          htmlP95: p95(times),
+        }),
+      );
     },
     async close() {
       events.unsubscribe(track);

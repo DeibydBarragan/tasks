@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTaskLists, getUserAndProfile } from "@/lib/queries";
-import { FocusReports } from "@/components/focus-reports";
+import { FocusReports } from "@/features/analytics/focus-reports";
 
 export default async function InformesEnfoquePage() {
   const { user, profile } = await getUserAndProfile();

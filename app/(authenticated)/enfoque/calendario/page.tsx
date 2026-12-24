@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { localDate } from "@/lib/time";
-import { FocusCalendar } from "@/components/focus-calendar";
+import { FocusCalendar } from "@/features/focus/focus-calendar";
 
 export default async function CalendarioEnfoquePage() {
   const { user, profile } = await getUserAndProfile();

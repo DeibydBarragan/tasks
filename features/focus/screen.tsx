@@ -1,31 +1,23 @@
 "use client";
-import { useState, useEffect, useTransition } from "react";
-import { toast } from "@heroui/react";
+import { useOptimistic, useTransition } from "react";
+
 import { Timer, Minimize2 } from "lucide-react";
 import { useLang } from "@/components/language";
 import { useFocus } from "./context";
-import { formatElapsed } from "./elapsed";
+import { ClockLabel } from "./clock";
 import type { Task, ActiveFocus } from "@/lib/types";
-import { setTodayChecklistItem } from "@/actions/tasks";
-import { useTaskToggle } from "@/features/tasks/use-task-toggle";
+
+import { useTaskMutation, useTaskToggle } from "@/features/tasks/use-task-toggle";
 
 export function ExpandedFocusView({ active, onMinimize }: { active: ActiveFocus; onMinimize: () => void }) {
   const { t } = useLang();
   const { stop, stopping } = useFocus();
-  const [elapsed, setElapsed] = useState(active.elapsed_seconds);
-  useEffect(() => {
-    const timer = setInterval(
-      () => setElapsed(Math.max(0, Math.floor((Date.now() - Date.parse(active.session.started_at)) / 1000))),
-      1000,
-    );
-    return () => clearInterval(timer);
-  }, [active.session.started_at]);
   if (!active.task)
     return (
       <section className="fixed inset-0 z-[10000] flex flex-col items-center justify-center gap-6 bg-background">
         <h1>{t.focus.freeTitle}</h1>
         <p className="text-5xl tabular-nums" role="timer">
-          {formatElapsed(elapsed)}
+          <ClockLabel />
         </p>
         <button type="button" onClick={onMinimize}>
           {t.focus.minimize}
@@ -35,38 +27,32 @@ export function ExpandedFocusView({ active, onMinimize }: { active: ActiveFocus;
         </button>
       </section>
     );
-  return <FocusedTask focusTask={active.task} minimizeFocusMode={onMinimize} elapsed={elapsed} />;
+  return <FocusedTask focusTask={active.task} minimizeFocusMode={onMinimize} />;
 }
-function FocusedTask({
-  focusTask,
-  minimizeFocusMode,
-  elapsed,
-}: {
-  focusTask: Task;
-  minimizeFocusMode: () => void;
-  elapsed: number;
-}) {
+function FocusedTask({ focusTask, minimizeFocusMode }: { focusTask: Task; minimizeFocusMode: () => void }) {
   const { t } = useLang();
-  const { refresh, progress: progressPercent, stop, stopping } = useFocus();
+  const { progress: progressPercent, stop, stopping } = useFocus();
   const { pending: actionPending, toggle, done } = useTaskToggle(focusTask);
   const [stepPending, startStep] = useTransition();
-  const checklist = focusTask.checklist ?? [];
+  const mutate = useTaskMutation();
+  const [checklist, mark] = useOptimistic(focusTask.checklist ?? [], (items, id: string) =>
+    items.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+  );
   const completedSteps = checklist.filter((item) => item.done).length;
   const nextStep = checklist.find((item) => !item.done);
   function changeStep(task: Task, id: string, value: boolean) {
     startStep(async () => {
-      const saved = await setTodayChecklistItem(task.id, id, value, task.updated_at).catch(() => null);
-      if (!saved?.ok) toast.danger(t.task.saveFail);
-      await refresh();
+      const item = task.checklist.find((step) => step.id === id);
+      if (!item || item.done === value) return;
+      mark(id);
+      await mutate(task, item);
     });
   }
   return (
     <div className="fixed inset-0 z-[10000] flex min-h-dvh flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 sm:pb-8">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 border-b border-border pb-4 sm:pb-5">
         <div className="min-w-0">
-          <p className="text-lg font-semibold text-accent sm:text-xl">
-            {t.focus.tab}
-          </p>
+          <p className="text-lg font-semibold text-accent sm:text-xl">{t.focus.tab}</p>
           {progressPercent !== null && (
             <div
               className="mt-2 h-3 w-56 overflow-hidden rounded-full bg-accent/15 sm:w-72"
@@ -107,16 +93,13 @@ function FocusedTask({
                 role="timer"
                 aria-label={t.focus.timerLabel}
               >
-                {formatElapsed(elapsed)}
+                <ClockLabel />
               </span>
             </div>
           </div>
 
           {checklist.length > 0 && (
-            <section
-              aria-label={t.focus.taskSteps}
-              className="border-t border-border pt-5 sm:pt-6"
-            >
+            <section aria-label={t.focus.taskSteps} className="border-t border-border pt-5 sm:pt-6">
               <div className="mb-3 flex items-center justify-between gap-3 text-sm">
                 <h2 className="font-semibold">{t.focus.stepHeading}</h2>
                 <span className="tabular-nums text-muted">

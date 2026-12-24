@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTaskPage, getTaskLists, getUserAndProfile } from "@/lib/queries";
-import { TasksClient } from "@/components/tasks-client";
+import { TasksClient } from "@/features/tasks/tasks-client";
 
 export default async function TareasPage() {
   const { user } = await getUserAndProfile();

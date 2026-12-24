@@ -39,3 +39,43 @@ it("preserves hidden rows, serializes concurrent moves, rebalances gaps and reje
     for (const user of [a, b]) await admin.auth.admin.deleteUser(user.id);
   }
 });
+
+it("rebalances only collisions, preserves distant versions and handles the integer boundary", async () => {
+  const user = await account();
+  try {
+    const { data, error } = await user.db
+      .from("tasks")
+      .insert(
+        [-9000, 0, 1, 9000, 13000, 2147483647].map((position, i) => ({
+          user_id: user.id,
+          title: String(i),
+          position,
+        })),
+      )
+      .select();
+    expect(error).toBeNull();
+    const [before, anchor, dense, distant, source, end] = data!;
+    const move = (row: typeof before, target: typeof anchor) =>
+      user.db.rpc("move_relative", {
+        source_id: row.id,
+        anchor_id: target.id,
+        source_version: row.updated_at,
+        anchor_version: target.updated_at,
+        place_after: true,
+        sort_mode: "manual",
+      });
+    expect((await move(source, anchor)).data).toBe(2);
+    const read = async () => (await user.db.from("tasks").select().order("position")).data!;
+    const updated = await read();
+    expect(updated.map((t) => t.position)).toEqual([-9000, 0, 1024, 2048, 9000, 2147483647]);
+    expect(updated[3].id).toBe(dense.id);
+    for (const row of [before, anchor, distant, end])
+      expect(updated.find((t) => t.id === row.id)?.updated_at).toBe(row.updated_at);
+    expect((await move(before, end)).error).toBeNull();
+    const last = (await read()).slice(-2);
+    expect(last.map((t) => t.id)).toEqual([end.id, before.id]);
+    expect(last[1].position - last[0].position).toBe(1024);
+  } finally {
+    await admin.auth.admin.deleteUser(user.id);
+  }
+});

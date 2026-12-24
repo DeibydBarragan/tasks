@@ -81,7 +81,19 @@ it("advances only the matching session and leaves an intervening clock intact", 
       .insert(["A", "B", "C"].map((title) => ({ title, user_id: a.id })))
       .select();
     const [first, next, third] = rows!;
-    await a.db.from("tasks").update({ next_task_id: next.id }).eq("id", first.id);
+    const skipped = await a.db
+      .from("tasks")
+      .insert({
+        user_id: a.id,
+        title: "Already done",
+        status: "completed",
+        completed_at: new Date().toISOString(),
+        next_task_id: next.id,
+      })
+      .select()
+      .single();
+    expect(skipped.error).toBeNull();
+    await a.db.from("tasks").update({ next_task_id: skipped.data!.id }).eq("id", first.id);
     const start = async (id: string) => {
       const fd = new FormData();
       fd.set("task_id", id);

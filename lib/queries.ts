@@ -71,7 +71,11 @@ export async function getTaskLists(): Promise<TaskList[]> {
 export async function getTaskPage(filters: Filters, cursor: unknown[] | null = null, size = 200) {
   const { supabase, user } = await getSessionUser();
   if (!user) throw Error("auth");
-  const { data, error } = await supabase.rpc("task_page", { filters, cursor_key: cursor, page_size: size });
+  const { data, error } = await supabase.rpc("task_page", {
+    filters: { ...filters, q: filters.q?.trim() },
+    cursor_key: cursor,
+    page_size: size,
+  });
   if (error || !data) throw Error("Tasks unavailable");
   return data as TaskPage;
 }
@@ -89,7 +93,9 @@ export async function getTasks(filters: Filters = {}) {
 export async function getMatrixPages(filters: Filters) {
   const { user, supabase } = await getSessionUser();
   if (!user) throw Error("auth");
-  const { data, error } = await supabase.rpc("matrix_pages", { filters });
+  const { data, error } = await supabase.rpc("matrix_pages", {
+    filters: { ...filters, q: filters.q?.trim() },
+  });
   if (error || !data) throw Error("Matrix unavailable");
   return data as MatrixPages;
 }

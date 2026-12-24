@@ -1,4 +1,5 @@
 "use client";
+import { appendTaskPage } from "@/lib/task-page";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { loadMatrix, loadPage } from "@/actions/pages";
 import type { MatrixPages, QuadrantKey } from "@/lib/task-page";
@@ -51,9 +52,7 @@ export function useMatrix(
       const page = pages[quadrant];
       const next = await loadPage({ ...filters, quadrant }, page.cursor);
       if (token !== current.current) return;
-      const items = [...new Map([...page.items, ...next.items].map((row) => [row.id, row])).values()];
-      if (items.length === page.items.length && items.length < next.total) throw Error("Page unchanged");
-      setPages({ ...pages, [quadrant]: { ...next, items, context: [...page.context, ...next.context] } });
+      setPages({ ...pages, [quadrant]: appendTaskPage(page, next) });
     } catch {
       if (token === current.current) setFailed(true);
     } finally {

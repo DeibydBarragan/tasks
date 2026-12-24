@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Button } from "@heroui/react";
 import { LanguageToggle, useLang } from "@/components/language";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { StreakBadge } from "@/components/streak-badge";
+import { StreakBadge } from "@/features/analytics/streak-badge";
 import type { Streak } from "@/lib/types";
 
 export function AppNav({

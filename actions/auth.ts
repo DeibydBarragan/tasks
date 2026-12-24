@@ -25,7 +25,7 @@ export async function signUp(formData: FormData) {
     },
   });
 
-  if (error) return { ...failure("signup"), code: "signup", error: error.message };
+  if (error) return { ...failure("signup"), code: "signup", error: dictionaries[await getLang()].errors.signup };
   redirect("/hoy");
 }
 

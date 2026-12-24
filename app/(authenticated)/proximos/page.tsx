@@ -2,7 +2,7 @@ import { localDate } from "@/lib/time";
 import { redirect } from "next/navigation";
 import { getTasks, getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { addDaysISO } from "@/lib/dates";
-import { UpcomingClient } from "@/components/upcoming-client";
+import { UpcomingClient } from "@/features/tasks/upcoming-client";
 
 export default async function ProximosPage() {
   const { user, profile } = await getUserAndProfile();

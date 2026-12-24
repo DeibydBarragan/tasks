@@ -48,17 +48,21 @@ export function longDateLabel(iso: string, lang: Lang = "es"): string {
 
 /** Mes y año localizados: "octubre de 2026" / "October 2026". */
 export function monthYearLabel(year: number, month: number, lang: Lang = "es"): string {
-  return new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }).format(
-    new Date(year, month, 1)
-  );
+  return new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }).format(new Date(year, month, 1));
 }
-
 
 /** Horas estimadas localizadas: 2 h / 2,5 h. */
 export function formatHours(hours: number, lang: Lang = "es"): string {
   const n = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(hours);
   return `${n} h`;
 }
-export function monthRange(y:number,m:number){
- return {from:toLocalISODate(new Date(y,m,1)),to:toLocalISODate(new Date(y,m+1,0)),context:true}
+/** Monday through Sunday, including only the weeks visible in the grid. */
+export function monthRange(year: number, month: number) {
+  const first = new Date(year, month, 1, 12);
+  const last = new Date(year, month + 1, 0, 12);
+  return {
+    from: addDaysISO(toLocalISODate(first), -((first.getDay() + 6) % 7)),
+    to: addDaysISO(toLocalISODate(last), (7 - last.getDay()) % 7),
+    context: true,
+  };
 }

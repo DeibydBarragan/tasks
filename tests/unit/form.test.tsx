@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { it, vi, expect } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { TaskFormModal } from "@/components/task-form-modal";
+import { TaskFormModal } from "@/features/tasks/task-form-modal";
 import { getTaskReminders } from "@/actions/tasks";
 import type { Task } from "@/lib/types";
 import { dictionaries } from "@/lib/i18n/dictionaries";
 vi.mock("@/components/language", () => ({ useLang: () => ({ t: dictionaries.es, lang: "es" }) }));
 vi.mock("@/actions/tasks", () => ({ getTaskReminders: vi.fn() }));
 vi.mock("@/actions/pages", () => ({ taskOptions: vi.fn() }));
-vi.mock("@/components/searchable-select", () => ({ SearchableSelect: () => null }));
+vi.mock("@/components/ui/searchable-select", () => ({ SearchableSelect: () => null }));
 vi.mock("@/heroui/react", () => ({
   Button: ({ onPress, children }: { onPress: () => void; children: React.ReactNode }) => (
     <button onClick={onPress}>{children}</button>
