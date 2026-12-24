@@ -9,7 +9,7 @@ import { FocusTabs } from "@/components/focus-tabs";
 import { useFocus } from "@/components/focus-provider";
 import { useLang } from "@/components/language";
 import { FadeIn } from "@/components/animated";
-import type { Task, TaskList } from "@/lib/types";
+import type { TaskList } from "@/lib/types";
 import { formatHours } from "@/lib/dates";
 import type { Lang } from "@/lib/i18n/dictionaries";
 import type { FocusSessionRow } from "@/components/focus-week";
@@ -35,7 +35,7 @@ function dayLabel(d: Date, lang: Lang): string {
   return new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric" }).format(d);
 }
 
-export function FocusReports({ lists, tasks }: { lists: TaskList[]; tasks: Task[] }) {
+export function FocusReports({ lists }: { lists: TaskList[] }) {
   const { lang, t } = useLang();
   const { refresh: refreshPill } = useFocus();
   const [period, setPeriod] = useState<Period>("week");
@@ -194,13 +194,12 @@ export function FocusReports({ lists, tasks }: { lists: TaskList[]; tasks: Task[
             </span>
             <FocusManualModal
               lists={lists}
-              tasks={tasks}
               onDone={() => {
                 fetchRange();
                 refreshPill();
               }}
             />
-            <FocusStartModal lists={lists} tasks={tasks} />
+            <FocusStartModal lists={lists} />
           </div>
         </div>
       </FadeIn>

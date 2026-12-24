@@ -23,7 +23,7 @@ function MoveMenu({ task, current, titles }: { task: Task; current: QuadrantKey;
 
   async function move(q: { urgent: boolean; important: boolean }) {
     setSaving(true);
-    await moveTaskQuadrant(task.id, q.urgent, q.important);
+    if((await moveTaskQuadrant(task.id, q.urgent, q.important)).error){toast.danger(t.task.saveFail);return}
     setSaving(false);
     setOpen(false);
   }
@@ -131,7 +131,7 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
       return;
     }
     setDragId(null);
-    await moveTaskQuadrant(taskId, q.urgent, q.important);
+    if((await moveTaskQuadrant(taskId, q.urgent, q.important)).error){toast.danger(t.task.saveFail);return}
   }
 
   function resetCardDrag() {
@@ -168,7 +168,7 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     ) {
       resetCardDrag();
       startReorder(async () => {
-        await moveTaskQuadrant(sourceId, q.urgent, q.important);
+        if((await moveTaskQuadrant(sourceId, q.urgent, q.important)).error){toast.danger(t.task.saveFail);return}
       });
       return;
     }

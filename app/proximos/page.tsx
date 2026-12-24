@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
 import { getDictionary } from "@/lib/i18n/server";
 import { getStreak, getTasksViewData, getUserAndProfile } from "@/lib/queries";
-import { toLocalISODate } from "@/lib/dates";
+import { addDaysISO,toLocalISODate } from "@/lib/dates";
 import { AppShell } from "@/components/app-shell";
 import { UpcomingClient } from "@/components/upcoming-client";
 
 export default async function ProximosPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
-  const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData()]);
+  const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData({from:addDaysISO(toLocalISODate(),1),to:addDaysISO(toLocalISODate(),7),context:true})]);
   const today = toLocalISODate();
 
   return (

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getStreak, getTasksViewData, getUserAndProfile } from "@/lib/queries";
+import { getStreak, getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { getFocusRange } from "@/actions/focus";
 import { AppShell } from "@/components/app-shell";
 import { FocusWeek } from "@/components/focus-week";
@@ -18,10 +18,10 @@ function mondayISO(d = new Date()): string {
 export default async function SemanaPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
-  const [{ lang }, streak, { lists, tasks }] = await Promise.all([
+  const [{ lang }, streak, lists] = await Promise.all([
     getDictionary(),
     getStreak(),
-    getTasksViewData(),
+    getTaskLists(),
   ]);
   const mon = mondayISO();
   const monDate = new Date(mon + "T12:00:00");
@@ -49,7 +49,7 @@ export default async function SemanaPage() {
       streak={streak}
       className="max-w-xl md:max-w-4xl lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[1536px]"
     >
-      <FocusWeek lists={lists} tasks={tasks} initialSessions={sessions} initialMonday={mon} />
+      <FocusWeek lists={lists} initialSessions={sessions} initialMonday={mon} />
     </AppShell>
   );
 }

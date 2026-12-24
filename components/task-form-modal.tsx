@@ -7,7 +7,8 @@ import { GlassModal } from "@/components/glass-modal";
 import { SearchableSelect } from "@/components/searchable-select";
 import { useLang } from "@/components/language";
 import type { PriorityLevel, Task, TaskList } from "@/lib/types";
-import { createTask, deleteReminder, getTaskReminders, updateTask } from "@/actions/tasks";
+import { createTask, getTaskReminders, updateTask } from "@/actions/tasks";
+import { taskOptions } from "@/actions/pages";
 import { ListIcon } from "@/components/list-icon";
 
 const PRIORITY_VALUES: PriorityLevel[] = [1, 2, 3, 4];
@@ -53,7 +54,10 @@ export function priorityMeta(p: PriorityLevel) {
   return { value: p, color: priorityColor(p) };
 }
 
-export function TaskFormModal({
+export function TaskFormModal(props: Parameters<typeof TaskDraft>[0]) {
+  return <TaskDraft key={props.initial?.id ?? "new"} {...props} />;
+}
+function TaskDraft({
   lists,
   tasks,
   initial,
@@ -81,44 +85,72 @@ export function TaskFormModal({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
-  const [listId, setListId] = useState<string | null>(
-    initial?.list_id ?? defaultListId ?? null
-  );
+  const [listId, setListId] = useState<string | null>(initial?.list_id ?? defaultListId ?? null);
   const [priority, setPriority] = useState<PriorityLevel>(initial?.priority ?? 4);
   const [urgent, setUrgent] = useState(initial?.is_urgent ?? defaultUrgent ?? false);
-  const [important, setImportant] = useState(
-    initial?.is_important ?? defaultImportant ?? false
-  );
+  const [important, setImportant] = useState(initial?.is_important ?? defaultImportant ?? false);
+  const [previousChanged, setPreviousChanged] = useState(false);
   const [previousTaskId, setPreviousTaskId] = useState<string | null>(() => {
     if (!initial) return null;
     return tasks.find((t) => t.next_task_id === initial.id)?.id ?? null;
   });
   const [items, setItems] = useState<{ id: string; text: string; done: boolean }[]>(
-    (initial?.checklist ?? []).map((c) => ({ ...c }))
+    (initial?.checklist ?? []).map((c) => ({ ...c })),
   );
-  const [rems, setRems] = useState<{ id: string; at: string; sent?: boolean }[]>([]);
+  const [rems, setRems] = useState<{ id: string; at: string; sent?: boolean; original?: string }[]>([]);
   const [remsLoaded, setRemsLoaded] = useState(false);
 
-  // Carga recordatorios al abrir en edición.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [draftId, setDraftId] = useState("");
+  const [version, setVersion] = useState<string>();
+  const [options, setOptions] = useState<Pick<Task, "id" | "title" | "list_id">[]>([]);
+  const initialId = initial?.id;
+  function open() {
+    setDraftId(crypto.randomUUID());
+    setPreviousChanged(false);
+    setVersion(initial?.updated_at);
+    setListId(initial?.list_id ?? defaultListId ?? null);
+    setPriority(initial?.priority ?? 4);
+    setUrgent(initial?.is_urgent ?? defaultUrgent ?? false);
+    setImportant(initial?.is_important ?? defaultImportant ?? false);
+    setPreviousTaskId(tasks.find((t) => t.next_task_id === initialId)?.id ?? null);
+    setItems(initial?.checklist.map((i) => ({ ...i })) ?? []);
+    setRems([]);
+    setRemsLoaded(false);
+    setOptions([]);
+    setFailed(false);
+    setError(undefined);
+    setIsOpen(true);
+  }
   useEffect(() => {
-    if (isOpen && initial && !remsLoaded) {
-      getTaskReminders(initial.id).then((rows) => {
+    if (!isOpen) return;
+    let current = true;
+    Promise.all([taskOptions(), initialId ? getTaskReminders(initialId) : null])
+      .then(([choices, result]) => {
+        if (!current) return;
+        if (result && !result.ok) {
+          setFailed(true);
+          return;
+        }
+        setOptions(choices);
         setRems(
-          rows.map((r) => ({ id: r.id, at: toLocalInputValue(r.remind_at), sent: r.sent }))
+          result?.data.map((r) => ({
+            id: r.id,
+            at: toLocalInputValue(r.remind_at),
+            original: r.remind_at,
+            sent: r.sent,
+          })) ?? [],
         );
         setRemsLoaded(true);
+      })
+      .catch(() => {
+        if (current) setFailed(true);
       });
-    }
-    if (!isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRemsLoaded(false);
-      if (!initial) setRems([]);
-    } else {
-      setPreviousTaskId(initial ? tasks.find((t) => t.next_task_id === initial.id)?.id ?? null : null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
+    return () => {
+      current = false;
+    };
+  }, [isOpen, initialId, attempt]);
   const listOptions = useMemo(
     () =>
       lists.map((l) => ({
@@ -127,7 +159,7 @@ export function TaskFormModal({
         color: l.color,
         icon: l.icon,
       })),
-    [lists]
+    [lists],
   );
 
   const downstreamIds = useMemo(() => {
@@ -144,8 +176,8 @@ export function TaskFormModal({
 
   const previousTaskOptions = useMemo(
     () =>
-      tasks
-        .filter((t) => t.id !== initial?.id && !downstreamIds.has(t.id) && t.status !== "completed")
+      options
+        .filter((t) => t.id !== initial?.id && !downstreamIds.has(t.id))
         .map((t) => {
           const l = lists.find((x) => x.id === t.list_id);
           return {
@@ -156,37 +188,43 @@ export function TaskFormModal({
             icon: l?.icon,
           };
         }),
-    [tasks, initial?.id, downstreamIds, lists]
+    [options, initial?.id, downstreamIds, lists],
   );
 
   function handle(fd: FormData) {
+    if (!remsLoaded || pending) return;
+    if (version) fd.set("version", version);
+    else fd.set("draft_id", draftId);
     fd.set("list_id", listId || "");
     fd.set("priority", String(priority));
     fd.set("is_urgent", urgent ? "1" : "");
     fd.set("is_important", important ? "1" : "");
-    fd.set("previous_task_id", previousTaskId || "");
+    if (previousChanged) fd.set("previous_task_id", previousTaskId || "");
     fd.set("checklist", JSON.stringify(items.filter((it) => it.text.trim().length > 0)));
     fd.set(
       "reminders",
       JSON.stringify(
-        rems
-          .map((r) => toISOWithOffset(r.at))
-          .filter((v): v is string => !!v)
-      )
+        rems.map((r) => ({
+          id: r.original ? r.id : null,
+          at: r.original && toLocalInputValue(r.original) === r.at ? r.original : toISOWithOffset(r.at),
+        })),
+      ),
     );
 
     startTransition(async () => {
       setError(undefined);
-      const res = initial
-        ? await updateTask(initial.id, fd)
-        : await createTask(fd);
+      const res = await (initial ? updateTask(initial.id, fd) : createTask(fd)).catch(() => ({
+        error: "network",
+      }));
       if (res?.error) {
         setError(
-          res.error === "cycle"
-            ? t.task.cycle
-            : res.error === "needTitle"
-              ? t.task.needTitle
-              : t.task.saveFail
+          res.error === "conflict"
+            ? t.task.editConflict
+            : res.error === "cycle"
+              ? t.task.cycle
+              : res.error === "needTitle"
+                ? t.task.needTitle
+                : t.task.saveFail,
         );
       } else {
         setIsOpen(false);
@@ -202,9 +240,9 @@ export function TaskFormModal({
           role="button"
           tabIndex={0}
           aria-label={initial ? `${t.task.editAria} ${initial.title}` : t.task.new}
-          onClick={() => setIsOpen(true)}
+          onClick={open}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") setIsOpen(true);
+            if (e.key === "Enter" || e.key === " ") open();
           }}
           className="inline-flex cursor-pointer"
         >
@@ -214,7 +252,7 @@ export function TaskFormModal({
         <Button
           variant={initial ? "ghost" : "primary"}
           size="sm"
-          onPress={() => setIsOpen(true)}
+          onPress={open}
           className={initial ? "" : "rounded-xl font-semibold shadow-xs"}
         >
           {triggerLabel ?? (initial ? t.task.edit : t.task.new)}
@@ -223,20 +261,18 @@ export function TaskFormModal({
 
       <GlassModal
         isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={() => {
+          if (!pending) setIsOpen(false);
+        }}
         maxWidth="xl"
         title={initial ? t.task.editTitle : t.task.newTitle}
-        subtitle={
-          initial
-            ? initial.title
-            : lists.find((l) => l.id === listId)?.name ?? t.task.newSubtitle
-        }
+        subtitle={initial ? initial.title : (lists.find((l) => l.id === listId)?.name ?? t.task.newSubtitle)}
         icon={<CalendarClock size={20} />}
         footer={
           <button
             type="submit"
             form="task-form"
-            disabled={pending}
+            disabled={pending || !remsLoaded}
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-6 text-sm font-semibold text-accent-foreground shadow-xs transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
           >
             {pending && <Spinner size="sm" color="current" />}
@@ -244,14 +280,17 @@ export function TaskFormModal({
           </button>
         }
       >
-        <form id="task-form" action={handle} className="flex flex-col gap-4 pb-1">
+        <form
+          id="task-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handle(new FormData(event.currentTarget));
+          }}
+          className="flex flex-col gap-4 pb-1"
+        >
           <TextField fullWidth isRequired name="title" defaultValue={initial?.title ?? ""}>
             <Label className="text-xs font-semibold">{t.task.title}</Label>
-            <Input
-              placeholder={t.task.titlePh}
-              spellCheck={false}
-              className="mt-1 rounded-xl glass-input"
-            />
+            <Input placeholder={t.task.titlePh} spellCheck={false} className="mt-1 rounded-xl glass-input" />
           </TextField>
 
           <div className="flex flex-col gap-1.5">
@@ -287,7 +326,9 @@ export function TaskFormModal({
                       role="checkbox"
                       aria-checked={it.done}
                       aria-label={it.text || t.task.checklistTitle}
-                      onClick={() => setItems((prev) => prev.map((p) => (p.id === it.id ? { ...p, done: !p.done } : p)))}
+                      onClick={() =>
+                        setItems((prev) => prev.map((p) => (p.id === it.id ? { ...p, done: !p.done } : p)))
+                      }
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all cursor-pointer ${
                         it.done ? "border-accent bg-accent text-accent-foreground" : "border-muted"
                       }`}
@@ -298,7 +339,11 @@ export function TaskFormModal({
                       type="text"
                       value={it.text}
                       maxLength={120}
-                      onChange={(e) => setItems((prev) => prev.map((p) => (p.id === it.id ? { ...p, text: e.target.value } : p)))}
+                      onChange={(e) =>
+                        setItems((prev) =>
+                          prev.map((p) => (p.id === it.id ? { ...p, text: e.target.value } : p)),
+                        )
+                      }
                       placeholder={t.task.itemPh}
                       spellCheck={false}
                       className="min-w-0 flex-1 rounded-lg glass-input px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted outline-none"
@@ -319,7 +364,10 @@ export function TaskFormModal({
               <button
                 type="button"
                 onClick={() =>
-                  setItems((prev) => [...prev, { id: `cl_${Date.now()}_${prev.length}`, text: "", done: false }])
+                  setItems((prev) => [
+                    ...prev,
+                    { id: `cl_${Date.now()}_${prev.length}`, text: "", done: false },
+                  ])
                 }
                 className="self-start rounded-xl glass-btn px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground transition-colors cursor-pointer"
               >
@@ -333,9 +381,7 @@ export function TaskFormModal({
             <span className="text-xs font-semibold">
               {t.task.remindersTitle}
               {rems.length > 0 && (
-                <span className="ml-1.5 font-normal text-muted tabular-nums">
-                  ({rems.length})
-                </span>
+                <span className="ml-1.5 font-normal text-muted tabular-nums">({rems.length})</span>
               )}
             </span>
             {rems.length > 0 && (
@@ -354,10 +400,7 @@ export function TaskFormModal({
                     <button
                       type="button"
                       aria-label={t.del.confirm}
-                      onClick={async () => {
-                        if (initial && r.id && !r.id.startsWith("nr_")) {
-                          await deleteReminder(r.id);
-                        }
+                      onClick={() => {
                         setRems((prev) => prev.filter((p) => p.id !== r.id));
                       }}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted hover:text-danger transition-colors cursor-pointer"
@@ -368,7 +411,20 @@ export function TaskFormModal({
                 ))}
               </div>
             )}
-            {rems.length < 10 && (
+            {failed ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFailed(false);
+                  setAttempt((a) => a + 1);
+                }}
+              >
+                {t.task.saveFail} ↻
+              </button>
+            ) : !remsLoaded ? (
+              <Spinner size="sm" />
+            ) : null}
+            {remsLoaded && rems.length < 10 && (
               <button
                 type="button"
                 onClick={() => {
@@ -468,8 +524,7 @@ export function TaskFormModal({
                     }`}
                     style={sel ? { color, borderColor: color, backgroundColor: color + "22" } : undefined}
                   >
-                    <Flag size={13} style={{ color: sel ? color : undefined }} />
-                    P{p}
+                    <Flag size={13} style={{ color: sel ? color : undefined }} />P{p}
                   </button>
                 );
               })}
@@ -489,7 +544,9 @@ export function TaskFormModal({
                     : "glass-btn"
                 }`}
               >
-                <span className={`block text-sm font-semibold ${urgent ? "text-red-500" : "text-foreground"}`}>
+                <span
+                  className={`block text-sm font-semibold ${urgent ? "text-red-500" : "text-foreground"}`}
+                >
                   {t.task.urgentQ}
                 </span>
                 <span className="block text-xs text-muted mt-0.5">{t.task.urgentHint}</span>
@@ -504,7 +561,9 @@ export function TaskFormModal({
                     : "glass-btn"
                 }`}
               >
-                <span className={`block text-sm font-semibold ${important ? "text-accent" : "text-foreground"}`}>
+                <span
+                  className={`block text-sm font-semibold ${important ? "text-accent" : "text-foreground"}`}
+                >
                   {t.task.importantQ}
                 </span>
                 <span className="block text-xs text-muted mt-0.5">{t.task.importantHint}</span>
@@ -520,7 +579,10 @@ export function TaskFormModal({
               searchPlaceholder={t.task.searchPrevTask}
               options={previousTaskOptions}
               value={previousTaskId}
-              onChange={setPreviousTaskId}
+              onChange={(v) => {
+                setPreviousChanged(true);
+                setPreviousTaskId(v);
+              }}
               allowClear={true}
             />
           </div>
@@ -536,16 +598,21 @@ export function TaskFormModal({
   );
 }
 
-export function TaskListBadge({ list, truncate = false }: { list: TaskList | null | undefined; truncate?: boolean }) {
+export function TaskListBadge({
+  list,
+  truncate = false,
+}: {
+  list: TaskList | null | undefined;
+  truncate?: boolean;
+}) {
   if (!list) return null;
   return (
     <span className="inline-flex items-center gap-1 text-[11px] text-muted" title={list.name}>
-      <span
-        className="h-2 w-2 rounded-full shrink-0"
-        style={{ backgroundColor: list.color }}
-      />
+      <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: list.color }} />
       <ListIcon icon={list.icon} size={12} />
-      <span className={truncate ? "truncate max-w-[140px] sm:max-w-[220px]" : "break-words"}>{list.name}</span>
+      <span className={truncate ? "truncate max-w-[140px] sm:max-w-[220px]" : "break-words"}>
+        {list.name}
+      </span>
     </span>
   );
 }

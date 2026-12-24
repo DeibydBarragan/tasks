@@ -5,24 +5,19 @@ import { Download, KeyRound, Moon, Pencil, Sun, User } from "lucide-react";
 import { Button, Card, Input, Label, Spinner, TextField, toast } from "@heroui/react";
 import { GlassModal } from "@/components/glass-modal";
 import { PushSettingsCard } from "@/components/push-settings";
-import { persistTheme } from "@/components/theme-toggle";
+import { getStoredTheme, persistTheme } from "@/components/theme-toggle";
 import { useLang } from "@/components/language";
 import { setPassword, updateProfile, deleteAccount } from "@/actions/account";
-import type { Task, TaskList } from "@/lib/types";
 import { toLocalISODate } from "@/lib/dates";
 
 export function SettingsClient({
   name,
   email,
   hasPassword,
-  lists,
-  tasks,
 }: {
   name: string | null;
   email: string | null;
   hasPassword: boolean;
-  lists: TaskList[];
-  tasks: Task[];
 }) {
   const { t } = useLang();
   const [nameOpen, setNameOpen] = useState(false);
@@ -32,30 +27,32 @@ export function SettingsClient({
   const deletePhrase = t.settings.deletePhrase;
   const canDelete = delText.trim().toUpperCase() === deletePhrase;
 
-  function handleExport() {
-    const payload = {
-      app: "tasks",
-      exportedAt: new Date().toISOString(),
-      lists: lists.map(({ id, name, icon, color, position, created_at }) => ({
-        id,
-        name,
-        icon,
-        color,
-        position,
-        created_at,
-      })),
-      tasks: tasks.map((task) => ({ ...task })),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `tasks-export-${toLocalISODate()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    toast.success(t.settings.exported);
+  const [exporting, setExporting] = useState(false);
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const response = await fetch("/api/export", { cache: "no-store" });
+      if (!response.ok) throw Error();
+      const payload = await response.json();
+      for (const key of ["lists", "tasks", "sessions", "reminders"]) {
+        if (!Array.isArray(payload[key]) || payload.counts[key] !== payload[key].length) throw Error();
+      }
+      payload.theme = getStoredTheme();
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `tasks-export-${toLocalISODate()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(t.settings.exported);
+    } catch {
+      toast.danger(t.task.saveFail);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -126,13 +123,12 @@ export function SettingsClient({
       <Card className="rounded-2xl border border-white/20 dark:border-white/10 bg-surface/80 dark:bg-zinc-900/70 backdrop-blur-md shadow-xs">
         <Card.Content className="p-4 sm:p-5">
           <p className="text-sm font-semibold">{t.settings.data}</p>
-          <p className="mt-0.5 text-xs text-muted">
-            {t.settings.exportHint} ({lists.length} / {tasks.length})
-          </p>
+          <p className="mt-0.5 text-xs text-muted">{t.settings.exportHint}</p>
           <Button
             variant="secondary"
             size="sm"
             className="mt-3 rounded-xl glass-btn font-semibold"
+            isDisabled={exporting}
             onPress={handleExport}
           >
             <Download size={15} className="mr-1.5" />
@@ -148,7 +144,13 @@ export function SettingsClient({
           <div className="mt-4 border-t border-danger/20 pt-4">
             <p className="text-sm font-semibold text-foreground">{t.settings.deleteAccount}</p>
             <p className="mt-1 text-xs text-muted">{t.settings.deleteHint}</p>
-            <TextField fullWidth name="del" value={delText} onChange={(v: string) => setDelText(v)} className="mt-3">
+            <TextField
+              fullWidth
+              name="del"
+              value={delText}
+              onChange={(v: string) => setDelText(v)}
+              className="mt-3"
+            >
               <Label>{t.settings.deleteType}</Label>
               <Input
                 placeholder={deletePhrase}
@@ -257,7 +259,7 @@ function PasswordForm() {
         setError(
           "detail" in res && typeof res.detail === "string" && res.detail
             ? `${t.settings.pwFail} (${res.detail})`
-            : t.settings.pwFail
+            : t.settings.pwFail,
         );
       } else {
         toast.success(t.settings.savedPw);

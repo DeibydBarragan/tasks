@@ -1,4 +1,5 @@
 "use server";
+import { failure, success, dbFailure } from "@/lib/action-result";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -22,39 +23,47 @@ const listSchema = z.object({
       (v) =>
         (PALETTE_12 as readonly string[]).includes(v.toUpperCase()) ||
         (PALETTE_12 as readonly string[]).includes(v),
-      "bad color"
+      "bad color",
     ),
 });
 
 export async function createList(formData: FormData) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "auth" };
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return failure("auth");
   const parsed = listSchema.safeParse({
     name: String(formData.get("name") ?? ""),
     icon: String(formData.get("icon") ?? "folder"),
     color: String(formData.get("color") ?? "#2563eb"),
   });
-  if (!parsed.success) return { error: "needName" };
+  if (!parsed.success) return failure("needName");
 
   // Posición al final
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from("task_lists")
     .select("id", { count: "exact", head: true })
     .eq("user_id", user.id);
 
-  const { error } = await supabase.from("task_lists").insert({
-    user_id: user.id,
-    ...parsed.data,
-    color: parsed.data.color.toUpperCase(),
-    position: count ?? 0,
-  });
+  if (countError) return dbFailure(countError);
+  const { data, error } = await supabase
+    .from("task_lists")
+    .insert({
+      user_id: user.id,
+      ...parsed.data,
+      color: parsed.data.color.toUpperCase(),
+      position: count ?? 0,
+    })
+    .select()
+    .single();
   if (error) {
-    if (error.code === "23505") return { error: "listExists" };
-    return { error: "saveFail" };
+    if (error.code === "23505") return failure("listExists");
+    return failure("saveFail");
   }
+  if (!data) return failure("notFound");
   revalidateTasks();
-  return {};
+  return success(data);
 }
 
 export async function updateList(id: string, formData: FormData) {
@@ -64,21 +73,41 @@ export async function updateList(id: string, formData: FormData) {
     icon: String(formData.get("icon") ?? "folder"),
     color: String(formData.get("color") ?? "#2563eb"),
   });
-  if (!parsed.success) return { error: "needName" };
-  const { error } = await supabase
+  if (!parsed.success) return failure("needName");
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return failure("auth");
+  const { data, error } = await supabase
     .from("task_lists")
     .update({ ...parsed.data, color: parsed.data.color.toUpperCase() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select()
+    .maybeSingle();
   if (error) {
-    if (error.code === "23505") return { error: "listExists" };
-    return { error: "saveFail" };
+    if (error.code === "23505") return failure("listExists");
+    return failure("saveFail");
   }
+  if (!data) return failure("notFound");
   revalidateTasks();
-  return {};
+  return success(data);
 }
 
 export async function deleteList(id: string) {
   const supabase = await createClient();
-  await supabase.from("task_lists").delete().eq("id", id);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return failure("auth");
+  const { data, error } = await supabase
+    .from("task_lists")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select()
+    .maybeSingle();
+  if (error || !data) return dbFailure(error);
   revalidateTasks();
+  return success(data);
 }

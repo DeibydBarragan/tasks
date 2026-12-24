@@ -7,7 +7,14 @@
     "tunnel": "npx cloudflared tunnel --url http://localhost:3000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.ts",
+    "test:e2e": "playwright test",
+    "test:upgrade": "node scripts/test-upgrade.mjs",
+    "db:local": "npx --yes supabase@3.8.0 start -x studio,inbucket,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta",
+    "verify:local": "node scripts/verify-local.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.2.6",
@@ -23,15 +30,22 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "jsdom": "^26.1.0",
+    "pg": "^8.23.1",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

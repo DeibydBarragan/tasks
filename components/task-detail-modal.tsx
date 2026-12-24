@@ -1,8 +1,20 @@
 "use client";
+import { toast } from "@heroui/react";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button, Spinner } from "@heroui/react";
-import { Bell, CalendarDays, Check, Flag, ListTodo, Pencil, Timer, Trash2, Unlink, Workflow } from "lucide-react";
+import {
+  Bell,
+  CalendarDays,
+  Check,
+  Flag,
+  ListTodo,
+  Pencil,
+  Timer,
+  Trash2,
+  Unlink,
+  Workflow,
+} from "lucide-react";
 import { GlassModal } from "@/components/glass-modal";
 import { TaskFormModal, TaskListBadge, priorityColor } from "@/components/task-form-modal";
 import { FocusStartModal } from "@/components/focus-start-modal";
@@ -10,7 +22,13 @@ import { ChainPipelineModal } from "@/components/chain-pipeline-modal";
 import { buildTaskChains, findChainForTask } from "@/lib/chains";
 import { useLang } from "@/components/language";
 import type { Task, TaskList } from "@/lib/types";
-import { deleteReminder, getTaskReminders, toggleChecklistItem, toggleTaskStatus, unchainTask } from "@/actions/tasks";
+import {
+  deleteReminder,
+  getTaskReminders,
+  setTodayChecklistItem,
+  setTaskStatus,
+  unchainTask,
+} from "@/actions/tasks";
 import { isOverdueISO, shortDateLabel, toLocalISODate, formatHours } from "@/lib/dates";
 
 /** Detalle completo de la tarea: descripción íntegra + checklist interactivo. */
@@ -43,25 +61,34 @@ export function TaskDetailModal({
   const today = toLocalISODate();
   const items = task.checklist ?? [];
   const doneItems = items.filter((it) => it.done).length;
-  const chain = useMemo(
-    () => findChainForTask(buildTaskChains(tasks), task.id),
-    [tasks, task.id]
-  );
+  const chain = useMemo(() => findChainForTask(buildTaskChains(tasks), task.id), [tasks, task.id]);
 
   const close = onClose ?? (() => setInternalOpen(false));
 
   useEffect(() => {
     if (isOpen) {
-      getTaskReminders(task.id).then((rows) => setRems(rows));
+      let live = true;
+      getTaskReminders(task.id).then((res) => {
+        if (live) {
+          if (res.ok) setRems(res.data);
+          else toast.danger(t.task.saveFail);
+        }
+      });
+      return () => {
+        live = false;
+      };
     }
-  }, [isOpen, task.id]);
+  }, [isOpen, task.id, task.updated_at, t.task.saveFail]);
 
   function handleToggle() {
     const prev = done;
     setDone(!prev);
     startTransition(async () => {
-      const res = await toggleTaskStatus(task.id);
-      if (res?.error) setDone(prev);
+      const res = await setTaskStatus(task.id, !prev);
+      if (res?.error) {
+        setDone(prev);
+        toast.danger(t.task.saveFail);
+      }
     });
   }
 
@@ -98,9 +125,7 @@ export function TaskDetailModal({
               onClick={handleToggle}
               disabled={pending}
               className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-all cursor-pointer ${
-                done
-                  ? "border-accent bg-accent text-accent-foreground"
-                  : "border-muted hover:border-accent"
+                done ? "border-accent bg-accent text-accent-foreground" : "border-muted hover:border-accent"
               }`}
             >
               {pending ? (
@@ -110,39 +135,41 @@ export function TaskDetailModal({
               )}
             </button>
             <div className="min-w-0 flex-1">
-              <p className={`text-base font-semibold leading-snug ${done ? "line-through text-muted" : ""}`}>{task.title}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span
-                className="inline-flex items-center gap-1 text-[11px] font-semibold"
-                style={{ color: priorityColor(task.priority) }}
-              >
-                <Flag size={12} />
-                {t.priorities[task.priority]}
-              </span>
-              {task.due_date && (
+              <p className={`text-base font-semibold leading-snug ${done ? "line-through text-muted" : ""}`}>
+                {task.title}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span
-                  className={`inline-flex items-center gap-1 text-[11px] ${
-                    task.status !== "completed" && isOverdueISO(task.due_date, today)
-                      ? "text-danger font-semibold"
-                      : "text-muted"
-                  }`}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold"
+                  style={{ color: priorityColor(task.priority) }}
                 >
-                  <CalendarDays size={12} />
-                  {shortDateLabel(task.due_date, today, lang)}
-                  {task.due_time ? ` · ${task.due_time}` : ""}
+                  <Flag size={12} />
+                  {t.priorities[task.priority]}
                 </span>
-              )}
-              <TaskListBadge list={list} truncate={false} />
-              {task.estimated_hours != null && (
-                <span
-                  className="inline-flex items-center gap-1 text-[11px] text-muted tabular-nums"
-                  title={t.task.estimated}
-                >
-                  <Timer size={12} />
-                  {formatHours(task.estimated_hours, lang)}
-                </span>
-              )}
-            </div>
+                {task.due_date && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] ${
+                      task.status !== "completed" && isOverdueISO(task.due_date, today)
+                        ? "text-danger font-semibold"
+                        : "text-muted"
+                    }`}
+                  >
+                    <CalendarDays size={12} />
+                    {shortDateLabel(task.due_date, today, lang)}
+                    {task.due_time ? ` · ${task.due_time}` : ""}
+                  </span>
+                )}
+                <TaskListBadge list={list} truncate={false} />
+                {task.estimated_hours != null && (
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] text-muted tabular-nums"
+                    title={t.task.estimated}
+                  >
+                    <Timer size={12} />
+                    {formatHours(task.estimated_hours, lang)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -172,9 +199,7 @@ export function TaskDetailModal({
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold">
                 {t.task.remindersTitle}
-                <span className="ml-1.5 font-normal text-muted tabular-nums">
-                  ({rems.length})
-                </span>
+                <span className="ml-1.5 font-normal text-muted tabular-nums">({rems.length})</span>
               </span>
               <div className="flex flex-col gap-1">
                 {rems.map((r) => (
@@ -193,7 +218,10 @@ export function TaskDetailModal({
                       type="button"
                       aria-label={t.del.confirm}
                       onClick={async () => {
-                        await deleteReminder(r.id);
+                        if ((await deleteReminder(r.id, task.id)).error) {
+                          toast.danger(t.task.saveFail);
+                          return;
+                        }
                         setRems((prev) => prev.filter((p) => p.id !== r.id));
                       }}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted hover:text-danger transition-colors cursor-pointer"
@@ -253,20 +281,13 @@ export function TaskDetailModal({
       </GlassModal>
 
       {unchainConfirm && (
-        <GlassModal
-          isOpen={true}
-          onClose={() => setUnchainConfirm(false)}
-          maxWidth="sm"
-          hideHeaderDivider
-        >
+        <GlassModal isOpen={true} onClose={() => setUnchainConfirm(false)} maxWidth="sm" hideHeaderDivider>
           <div className="flex flex-col items-center text-center gap-4 py-2">
             <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-danger/15 text-danger border border-danger/25 shadow-xs">
               <Unlink size={30} />
             </span>
             <div className="flex flex-col gap-1.5 max-w-xs">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                {t.chains.unchainTitle}
-              </h2>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{t.chains.unchainTitle}</h2>
               <p className="text-sm text-muted leading-relaxed">
                 «<strong>{task.title}</strong>» {t.chains.unchainMsg}
               </p>
@@ -287,7 +308,10 @@ export function TaskDetailModal({
                 className="rounded-xl h-10 font-semibold shadow-xs"
                 onPress={() => {
                   startUnchainTransition(async () => {
-                    await unchainTask(task.id);
+                    if ((await unchainTask(task.id, task.updated_at)).error) {
+                      toast.danger(t.task.saveFail);
+                      return;
+                    }
                     setUnchainConfirm(false);
                     close();
                   });
@@ -323,6 +347,7 @@ function CheckRow({
   item: { id: string; text: string; done: boolean };
   done: boolean;
 }) {
+  const { t } = useLang();
   const [done, setDone] = useState(item.done);
   const [pending, startTransition] = useTransition();
 
@@ -330,8 +355,11 @@ function CheckRow({
     const prev = done;
     setDone(!prev);
     startTransition(async () => {
-      const res = await toggleChecklistItem(taskId, item.id);
-      if (res?.error) setDone(prev);
+      const res = await setTodayChecklistItem(taskId, item.id, !prev);
+      if (res?.error) {
+        setDone(prev);
+        toast.danger(t.task.saveFail);
+      }
     });
   }
 

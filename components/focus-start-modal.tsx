@@ -1,4 +1,5 @@
 "use client";
+import {useScopedTasks} from "./use-scoped-tasks"
 
 import { useMemo, useState, useTransition } from "react";
 import { Button, Spinner } from "@heroui/react";
@@ -16,14 +17,14 @@ import type { Task, TaskList } from "@/lib/types";
  */
 export function FocusStartModal({
   lists,
-  tasks,
+  tasks:provided,
   defaultTaskId = null,
   trigger,
   triggerLabel,
   expandOnStart = false,
 }: {
   lists: TaskList[];
-  tasks: Task[];
+  tasks?: Task[];
   defaultTaskId?: string | null;
   trigger?: React.ReactNode;
   triggerLabel?: string;
@@ -35,6 +36,7 @@ export function FocusStartModal({
   const [taskId, setTaskId] = useState<string | null>(defaultTaskId);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
+ const tasks=useScopedTasks(provided, "closed",isOpen?"open":"closed",{done:false});
 
   const options = useMemo(
     () =>

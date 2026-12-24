@@ -59,3 +59,6 @@ export function formatHours(hours: number, lang: Lang = "es"): string {
   const n = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(hours);
   return `${n} h`;
 }
+export function monthRange(y:number,m:number){
+ return {from:toLocalISODate(new Date(y,m,1)),to:toLocalISODate(new Date(y,m+1,0)),context:true}
+}

@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "@heroui/react";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { AnimatePresence, m } from "framer-motion";
@@ -86,7 +87,20 @@ export function TaskChainTrack({
     setDragId(null);
     setDropTarget(null);
     startTransition(async () => {
-      await moveOrChainTask({ sourceTaskId: sourceId, targetTaskId: targetId, position });
+      if (
+        (
+          await moveOrChainTask({
+            sourceTaskId: sourceId,
+            targetTaskId: targetId,
+            version: byId.get(sourceId)?.updated_at,
+            targetVersion: byId.get(targetId)?.updated_at,
+            position,
+          })
+        ).error
+      ) {
+        toast.danger(t.task.saveFail);
+        return;
+      }
     });
   }
 
@@ -94,7 +108,10 @@ export function TaskChainTrack({
     setDragId(null);
     setDropTarget(null);
     startTransition(async () => {
-      await unchainTask(taskId);
+      if ((await unchainTask(taskId, byId.get(taskId)?.updated_at)).error) {
+        toast.danger(t.task.saveFail);
+        return;
+      }
     });
   }
 
@@ -102,7 +119,10 @@ export function TaskChainTrack({
     if (!disconnectingPair) return;
     const { fromTask } = disconnectingPair;
     startTransition(async () => {
-      await disconnectTasks(fromTask.id);
+      if ((await disconnectTasks(fromTask.id, fromTask.updated_at)).error) {
+        toast.danger(t.task.saveFail);
+        return;
+      }
       setDisconnectingPair(null);
     });
   }
@@ -184,118 +204,102 @@ export function TaskChainTrack({
             >
               <Unlink size={26} className="animate-bounce" />
               <span className="text-sm font-semibold">{t.chains.dropToUnchain}</span>
-              <span className="text-xs text-muted text-center max-w-md">
-                {t.chains.dropToUnchainSub}
-              </span>
+              <span className="text-xs text-muted text-center max-w-md">{t.chains.dropToUnchainSub}</span>
             </div>
           )}
 
           {standalone.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full [&>*]:min-w-0">
               {standalone.map((task) => {
-              const isTargetBefore =
-                dropTarget?.targetTaskId === task.id &&
-                dropTarget.position === "before" &&
-                !dropTarget.isStandaloneArea;
-              const isTargetAfter =
-                dropTarget?.targetTaskId === task.id &&
-                dropTarget.position === "after" &&
-                !dropTarget.isStandaloneArea;
+                const isTargetBefore =
+                  dropTarget?.targetTaskId === task.id &&
+                  dropTarget.position === "before" &&
+                  !dropTarget.isStandaloneArea;
+                const isTargetAfter =
+                  dropTarget?.targetTaskId === task.id &&
+                  dropTarget.position === "after" &&
+                  !dropTarget.isStandaloneArea;
 
-              return (
-                <div
-                  key={task.id}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("text/task-id", task.id);
-                    e.dataTransfer.effectAllowed = "move";
-                    setDragId(task.id);
-                  }}
-                  onDragEnd={() => {
-                    setDragId(null);
-                    setDropTarget(null);
-                  }}
-                  onDragOver={(e) => {
-                    if (!dragId || dragId === task.id) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    const isAfter = e.clientY > rect.top + rect.height / 2;
-                    setDropTarget({
-                      targetTaskId: task.id,
-                      position: isAfter ? "after" : "before",
-                    });
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (dragId && dragId !== task.id) {
-                      const pos =
-                        dropTarget?.targetTaskId === task.id ? dropTarget.position : "after";
-                      handleDropTask(dragId, task.id, pos);
-                    }
-                  }}
-                  className={`relative transition-all ${
-                    dragId === task.id ? "opacity-35 scale-[0.98]" : "cursor-grab active:cursor-grabbing"
-                  }`}
-                >
-                  {isTargetBefore && (
-                    <div
-                      aria-hidden
-                      className="h-1.5 -mt-1 mb-2 rounded-full bg-accent shadow-[0_0_10px_rgba(var(--accent),0.7)] animate-pulse"
+                return (
+                  <div
+                    key={task.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/task-id", task.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragId(task.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragId(null);
+                      setDropTarget(null);
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragId || dragId === task.id) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      const isAfter = e.clientY > rect.top + rect.height / 2;
+                      setDropTarget({
+                        targetTaskId: task.id,
+                        position: isAfter ? "after" : "before",
+                      });
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (dragId && dragId !== task.id) {
+                        const pos = dropTarget?.targetTaskId === task.id ? dropTarget.position : "after";
+                        handleDropTask(dragId, task.id, pos);
+                      }
+                    }}
+                    className={`relative transition-all ${
+                      dragId === task.id ? "opacity-35 scale-[0.98]" : "cursor-grab active:cursor-grabbing"
+                    }`}
+                  >
+                    {isTargetBefore && (
+                      <div
+                        aria-hidden
+                        className="h-1.5 -mt-1 mb-2 rounded-full bg-accent shadow-[0_0_10px_rgba(var(--accent),0.7)] animate-pulse"
+                      />
+                    )}
+                    <TaskCard
+                      task={task}
+                      list={task.list_id ? (listById.get(task.list_id) ?? null) : null}
+                      lists={lists}
+                      tasks={tasks}
+                      nextTitle={task.next_task_id ? byId.get(task.next_task_id)?.title : null}
                     />
-                  )}
-                  <TaskCard
-                    task={task}
-                    list={task.list_id ? (listById.get(task.list_id) ?? null) : null}
-                    lists={lists}
-                    tasks={tasks}
-                    nextTitle={task.next_task_id ? byId.get(task.next_task_id)?.title : null}
-                  />
-                  {isTargetAfter && (
-                    <div
-                      aria-hidden
-                      className="h-1.5 -mb-1 mt-2 rounded-full bg-accent shadow-[0_0_10px_rgba(var(--accent),0.7)] animate-pulse"
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    )}
+                    {isTargetAfter && (
+                      <div
+                        aria-hidden
+                        className="h-1.5 -mb-1 mt-2 rounded-full bg-accent shadow-[0_0_10px_rgba(var(--accent),0.7)] animate-pulse"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Modal de confirmación para eliminar conexión */}
       {disconnectingPair && (
-        <GlassModal
-          isOpen={true}
-          onClose={() => setDisconnectingPair(null)}
-          maxWidth="sm"
-          hideHeaderDivider
-        >
+        <GlassModal isOpen={true} onClose={() => setDisconnectingPair(null)} maxWidth="sm" hideHeaderDivider>
           <div className="flex flex-col items-center text-center gap-4 py-2">
             <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-danger/15 text-danger border border-danger/25 shadow-xs">
               <Unlink size={30} />
             </span>
 
             <div className="flex flex-col gap-1.5 max-w-xs">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                {t.chains.disconnectTitle}
-              </h2>
-              <p className="text-sm text-muted leading-relaxed">
-                {t.chains.disconnectMsg}
-              </p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{t.chains.disconnectTitle}</h2>
+              <p className="text-sm text-muted leading-relaxed">{t.chains.disconnectMsg}</p>
             </div>
 
             <div className="flex items-center gap-2 p-3 w-full rounded-xl bg-surface/60 border border-border/50 text-xs text-foreground/90 font-medium justify-center">
-              <span className="truncate max-w-[120px] font-semibold">
-                {disconnectingPair.fromTask.title}
-              </span>
+              <span className="truncate max-w-[120px] font-semibold">{disconnectingPair.fromTask.title}</span>
               <ArrowRight size={14} className="text-danger shrink-0" />
-              <span className="truncate max-w-[120px] font-semibold">
-                {disconnectingPair.toTask.title}
-              </span>
+              <span className="truncate max-w-[120px] font-semibold">{disconnectingPair.toTask.title}</span>
             </div>
 
             <div className="flex items-center gap-3 w-full pt-2">
@@ -324,21 +328,14 @@ export function TaskChainTrack({
 
       {/* Modal de confirmación para sacar tarea de la cadena */}
       {unchainingTask && (
-        <GlassModal
-          isOpen={true}
-          onClose={() => setUnchainingTask(null)}
-          maxWidth="sm"
-          hideHeaderDivider
-        >
+        <GlassModal isOpen={true} onClose={() => setUnchainingTask(null)} maxWidth="sm" hideHeaderDivider>
           <div className="flex flex-col items-center text-center gap-4 py-2">
             <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-danger/15 text-danger border border-danger/25 shadow-xs">
               <Unlink size={30} />
             </span>
 
             <div className="flex flex-col gap-1.5 max-w-xs">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                {t.chains.unchainTitle}
-              </h2>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{t.chains.unchainTitle}</h2>
               <p className="text-sm text-muted leading-relaxed">
                 «<strong>{unchainingTask.title}</strong>» {t.chains.unchainMsg}
               </p>
@@ -429,7 +426,20 @@ export function ChainSection({
       setDragId(null);
       setDropTarget(null);
       startInternalTransition(async () => {
-        await moveOrChainTask({ sourceTaskId: sourceId, targetTaskId: targetId, position: pos });
+        if (
+          (
+            await moveOrChainTask({
+              sourceTaskId: sourceId,
+              targetTaskId: targetId,
+              version: tasks.find((x) => x.id === sourceId)?.updated_at,
+              targetVersion: tasks.find((x) => x.id === targetId)?.updated_at,
+              position: pos,
+            })
+          ).error
+        ) {
+          toast.danger(t.task.saveFail);
+          return;
+        }
       });
     });
 
@@ -575,6 +585,7 @@ export function ChainSection({
           isOpen={editing}
           onClose={() => setEditing(false)}
           headTaskId={chain.headId}
+          version={chain.tasks[0].updated_at}
           initialName={head.chain_name ?? ""}
           initialTime={head.chain_time ?? ""}
         />
@@ -673,15 +684,12 @@ export function ChainSection({
                         e.preventDefault();
                         e.stopPropagation();
                         if (dragId && dragId !== t.id) {
-                          const pos =
-                            dropTarget?.targetTaskId === t.id ? dropTarget.position : "after";
+                          const pos = dropTarget?.targetTaskId === t.id ? dropTarget.position : "after";
                           onDropTask(dragId, t.id, pos);
                         }
                       }}
                       className={`w-full max-w-sm md:w-64 lg:w-72 shrink-0 transition-all ${
-                        dragId === t.id
-                          ? "opacity-35 scale-[0.98]"
-                          : "cursor-grab active:cursor-grabbing"
+                        dragId === t.id ? "opacity-35 scale-[0.98]" : "cursor-grab active:cursor-grabbing"
                       }`}
                     >
                       <FlowNode
@@ -754,12 +762,8 @@ export function ChainSection({
             </span>
 
             <div className="flex flex-col gap-1.5 max-w-xs">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                {t.chains.disconnectTitle}
-              </h2>
-              <p className="text-sm text-muted leading-relaxed">
-                {t.chains.disconnectMsg}
-              </p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{t.chains.disconnectTitle}</h2>
+              <p className="text-sm text-muted leading-relaxed">{t.chains.disconnectMsg}</p>
             </div>
 
             <div className="flex items-center gap-2 p-3 w-full rounded-xl bg-surface/60 border border-border/50 text-xs text-foreground/90 font-medium justify-center">
@@ -788,17 +792,23 @@ export function ChainSection({
                 className="rounded-xl h-10 font-semibold shadow-xs"
                 onPress={() => {
                   startInternalTransition(async () => {
-                    await disconnectTasks(internalDisconnectPair.fromTask.id);
+                    if (
+                      (
+                        await disconnectTasks(
+                          internalDisconnectPair.fromTask.id,
+                          internalDisconnectPair.fromTask.updated_at,
+                        )
+                      ).error
+                    ) {
+                      toast.danger(t.task.saveFail);
+                      return;
+                    }
                     setInternalDisconnectPair(null);
                   });
                 }}
                 isDisabled={isInternalPending}
               >
-                {isInternalPending ? (
-                  <Spinner size="sm" color="current" />
-                ) : (
-                  t.chains.disconnectConfirm
-                )}
+                {isInternalPending ? <Spinner size="sm" color="current" /> : t.chains.disconnectConfirm}
               </Button>
             </div>
           </div>
@@ -819,9 +829,7 @@ export function ChainSection({
             </span>
 
             <div className="flex flex-col gap-1.5 max-w-xs">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                {t.chains.unchainTitle}
-              </h2>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{t.chains.unchainTitle}</h2>
               <p className="text-sm text-muted leading-relaxed">
                 «<strong>{internalUnchainTask.title}</strong>» {t.chains.unchainMsg}
               </p>
@@ -843,17 +851,16 @@ export function ChainSection({
                 className="rounded-xl h-10 font-semibold shadow-xs"
                 onPress={() => {
                   startInternalTransition(async () => {
-                    await unchainTask(internalUnchainTask.id);
+                    if ((await unchainTask(internalUnchainTask.id, internalUnchainTask.updated_at)).error) {
+                      toast.danger(t.task.saveFail);
+                      return;
+                    }
                     setInternalUnchainTask(null);
                   });
                 }}
                 isDisabled={isInternalPending}
               >
-                {isInternalPending ? (
-                  <Spinner size="sm" color="current" />
-                ) : (
-                  t.chains.unchainConfirm
-                )}
+                {isInternalPending ? <Spinner size="sm" color="current" /> : t.chains.unchainConfirm}
               </Button>
             </div>
           </div>

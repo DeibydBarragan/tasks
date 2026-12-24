@@ -1,0 +1,82 @@
+import { readFile } from "node:fs/promises";
+import { test, expect } from "@playwright/test";
+import { account, admin } from "../local";
+test("auth, search, pagination, reminders, save, cancel and export", async ({ page }) => {
+  const user = await account();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    const anon = await page.request.get("/api/export");
+    expect(anon.status()).toBe(401);
+    const { error } = await user.db.from("tasks").insert(
+      Array.from({ length: 505 }, (_, i) => ({
+        user_id: user.id,
+        title: "Sample " + i,
+        created_at: new Date(1600000000000 + i * 1000).toISOString(),
+      })),
+    );
+    expect(error).toBeNull();
+    await page.goto("/login");
+    await page.locator("input[name=email]").fill(user.email);
+    await page.locator("input[name=password]").fill(user.password);
+    await page.locator("button[type=submit]").first().click();
+    await page.waitForURL("**/hoy");
+    await page.goto("/tareas");
+    await page.getByRole("button", { name: /Ver más/ }).click();
+    await expect(page.getByText("Sample 430", { exact: true })).toBeVisible();
+    await page.getByPlaceholder(/Buscar por título/).fill("Sample 0");
+    await expect(page.getByText("Sample 0", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Nueva tarea", exact: true }).click();
+    const form = page.locator("#task-form");
+    await form.locator("input[name=title]").fill("Sample 0 draft");
+    await page.getByText("Añadir recordatorio", { exact: true }).click();
+    const submit = page.locator("button[form=task-form]");
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    const edit = page.locator('[title="Editar Sample 0 draft"]');
+    await edit.click();
+    const date = form.locator("input[type=datetime-local]");
+    await expect(date).toHaveCount(1);
+    await date.locator("..").locator("button").click();
+    await expect(date).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+    await edit.click();
+    await expect(date).toHaveCount(1);
+    await date.locator("..").locator("button").click();
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    await page.getByRole("button", { name: "Nueva tarea", exact: true }).click();
+    await expect(form.locator("input[name=title]")).toHaveValue("");
+    await expect(date).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    const res = await page.request.get("/api/export");
+    expect(res.ok()).toBe(true);
+    const snapshot = await res.json();
+    expect(snapshot.counts.tasks).toBe(506);
+    expect(snapshot.reminders).toEqual([]);
+    for (const route of [
+      "/proximos",
+      "/calendario",
+      "/eisenhower",
+      "/enfoque/semana",
+      "/enfoque/informes",
+      "/enfoque/calendario",
+      "/ajustes",
+    ]) {
+      const result = await page.goto(route);
+      expect(result?.status()).toBe(200);
+      await expect(page.locator("h1").first()).toBeVisible();
+    }
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Exportar datos" }).click();
+    const file = await download;
+    const json = JSON.parse(await readFile(await file.path(), "utf8"));
+    expect(json.tasks).toHaveLength(506);
+    expect(json.language).toBe("es");
+    expect(["light", "dark"]).toContain(json.theme);
+    expect(errors).toEqual([]);
+  } finally {
+    await admin.auth.admin.deleteUser(user.id);
+  }
+});

@@ -10,7 +10,7 @@ import { updateChainMetadata } from "@/actions/tasks";
 type Props = {
   isOpen: boolean;
   onClose: () => void;
-  headTaskId: string;
+  headTaskId: string; version:string;
   initialName?: string | null;
   initialTime?: string | null;
   onSuccess?: () => void;
@@ -20,7 +20,7 @@ type Props = {
 export function ChainEditModal({
   isOpen,
   onClose,
-  headTaskId,
+  headTaskId,version,
   initialName = "",
   initialTime = null,
   onSuccess,
@@ -36,7 +36,7 @@ export function ChainEditModal({
   function handleSave() {
     startTransition(async () => {
       setError(undefined);
-      const res = await updateChainMetadata(headTaskId, name.trim() || null, time.trim() || null);
+      const res = await updateChainMetadata(headTaskId, name.trim() || null, time.trim() || null,version);
       if (res?.error) {
         setError(t.chains.saveFail);
       } else {

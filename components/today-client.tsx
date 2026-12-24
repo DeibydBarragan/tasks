@@ -8,6 +8,7 @@ import { TaskToolbar } from "@/components/task-toolbar";
 import { ListPills } from "@/components/list-pills";
 import { TaskFormModal } from "@/components/task-form-modal";
 import { TaskCard } from "@/components/task-card";
+import {useScopedTasks} from "./use-scoped-tasks"
 import { useToday } from "@/components/use-today";
 import { useLang } from "@/components/language";
 import { FadeIn, Stagger, StaggerItem } from "@/components/animated";
@@ -158,7 +159,7 @@ export function TaskListGroup({
 
 export function TodayClient({
   lists,
-  tasks,
+  tasks:initial,
   today: serverToday,
   userId,
 }: {
@@ -172,6 +173,7 @@ export function TodayClient({
   const { active: activeFocus, refresh: refreshFocus, setCompactMode, setFocusedTask, stop: stopFocusSession, stopping: stoppingFocus } = useFocus();
   const activeSessionId = activeFocus?.session.id ?? null;
   const today = useToday(serverToday);
+ const tasks=useScopedTasks(initial,serverToday,today,{today,context:true});
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [sort, setSort] = useState<SortOption>("priority");
@@ -296,7 +298,7 @@ export function TodayClient({
       updateOptimisticTasks({ id, status: "completed" });
       try {
         const result = await setTodayTaskStatus(id, true);
-        if (result.error || !result.completedAt) { toast.danger(t.push.saveFail); router.refresh(); }
+        if (!result.ok || !result.completedAt) { toast.danger(t.push.saveFail); router.refresh(); }
         else {
           const completedTask = tasks.find((item) => item.id === id);
           const completionToastId = toast.success(lang === "es" ? "Tarea completada" : "Task completed", {
@@ -381,7 +383,7 @@ export function TodayClient({
     startMoving(async () => {
       try {
         const result = await moveOverdueTasksToToday(taskIds, today);
-        if ("error" in result) {
+        if (!result.ok) {
           toast.danger(t.push.saveFail);
         } else if (result.count > 0) {
           toast.success(t.today.movedToToday);

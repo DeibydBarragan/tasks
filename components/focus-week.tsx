@@ -1,4 +1,5 @@
 "use client";
+import {toast} from "@heroui/react"
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Spinner } from "@heroui/react";
@@ -12,7 +13,7 @@ import { formatElapsed, useFocus } from "@/components/focus-provider";
 import { useLang } from "@/components/language";
 import { FadeIn } from "@/components/animated";
 import { deleteSession } from "@/actions/focus";
-import type { Task, TaskList } from "@/lib/types";
+import type { TaskList } from "@/lib/types";
 import { formatHours } from "@/lib/dates";
 import type { Lang } from "@/lib/i18n/dictionaries";
 
@@ -95,12 +96,11 @@ function sessionSecs(s: FocusSessionRow, now: number): number {
 
 export function FocusWeek({
   lists,
-  tasks,
   initialSessions,
   initialMonday,
 }: {
   lists: TaskList[];
-  tasks: Task[];
+
   initialSessions: FocusSessionRow[];
   initialMonday: string;
 }) {
@@ -209,7 +209,7 @@ export function FocusWeek({
   }
 
   async function handleDelete(id: string) {
-    await deleteSession(id);
+    if((await deleteSession(id)).error){toast.danger(t.task.saveFail);return}
     setSelected(null);
     fetchWeek();
     refreshPill();
@@ -260,7 +260,6 @@ export function FocusWeek({
             </span>
             <FocusManualModal
               lists={lists}
-              tasks={tasks}
               forcePreset={slot}
               onDone={() => {
                 fetchWeek();
@@ -269,7 +268,6 @@ export function FocusWeek({
             />
             <FocusStartModal
               lists={lists}
-              tasks={tasks}
               triggerLabel={t.focus.start}
             />
           </div>

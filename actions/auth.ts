@@ -1,5 +1,6 @@
 "use server";
 
+import { failure } from "@/lib/action-result";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { dictionaries } from "@/lib/i18n/dictionaries";
@@ -24,7 +25,7 @@ export async function signUp(formData: FormData) {
     },
   });
 
-  if (error) return { error: error.message };
+  if (error) return { ...failure("signup"), code: "signup", error: error.message };
   redirect("/hoy");
 }
 
@@ -36,7 +37,7 @@ export async function signIn(formData: FormData) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     console.error("signIn failed:", error.message);
-    return { error: `${dictionaries[await getLang()].errors.badCreds} (${error.message})` };
+    return { ...failure("badCreds"), code: "badCreds", error: dictionaries[await getLang()].errors.badCreds };
   }
   redirect("/hoy");
 }
@@ -53,6 +54,7 @@ export async function signInWithGoogle(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) throw Error("Sign out failed");
   redirect("/login");
 }

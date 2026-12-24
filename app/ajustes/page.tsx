@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getDictionary } from "@/lib/i18n/server";
-import { getStreak, getTasksViewData, getUserAndProfile } from "@/lib/queries";
+import { getStreak, getUserAndProfile } from "@/lib/queries";
 import { AppShell } from "@/components/app-shell";
 import { SettingsClient } from "@/components/settings-client";
 import { FadeIn } from "@/components/animated";
@@ -8,7 +8,7 @@ import { FadeIn } from "@/components/animated";
 export default async function AjustesPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
-  const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData()]);
+  const [{ lang }, streak] = await Promise.all([getDictionary(), getStreak()]);
   const providers = (user.app_metadata?.providers ?? []) as string[];
 
   return (
@@ -23,8 +23,6 @@ export default async function AjustesPage() {
           name={profile?.name ?? null}
           email={user.email ?? null}
           hasPassword={providers.includes("email")}
-          lists={lists}
-          tasks={tasks}
         />
       </FadeIn>
     </AppShell>

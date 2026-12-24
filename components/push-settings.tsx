@@ -47,17 +47,16 @@ export function PushSettingsCard() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSupported(ok);
     if ("Notification" in window) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPermission(Notification.permission);
     }
     getPushPrefs().then((p) => {
       if (p) setPrefs(p);
-    });
+    }).catch(()=>setError(t.push.saveFail));
     navigator.serviceWorker?.ready
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => setSubscribed(!!sub))
       .catch(() => {});
-  }, []);
+  }, [t.push.saveFail]);
 
   async function enable() {
     setError(undefined);
@@ -107,10 +106,9 @@ export function PushSettingsCard() {
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
         const endpoint = sub?.endpoint;
-        if (sub) await sub.unsubscribe();
-        if (endpoint) await removeSubscription(endpoint);
+        if(endpoint&&(await removeSubscription(endpoint)).error)throw Error();if(sub)await sub.unsubscribe();
       } catch {
-        // sigue desmarcando local
+        setError(t.push.saveFail);return;
       }
       setSubscribed(false);
     });
@@ -131,7 +129,7 @@ export function PushSettingsCard() {
     }
     startSaving(async () => {
       const res = await savePushPrefs(fd);
-      if (res?.error) toast.danger(t.push.saveFail);
+      if (res?.error){setPrefs(prefs);toast.danger(t.push.saveFail);}
     });
   }
 

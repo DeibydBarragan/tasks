@@ -1,68 +1,74 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { computeGlobalTaskStreak } from "@/lib/streak";
-import { toLocalISODate } from "@/lib/dates";
-import type { Streak, Task, TaskList } from "@/lib/types";
+import type { TaskList, Streak, Task } from "./types";
+import { collectPages, type Filters, type TaskPage } from "./task-page";
 
-export async function getUserAndProfile() {
+export const getUserAndProfile = cache(async () => {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return { supabase, user: null, profile: null };
-  const { data: profile } = await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle();
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("name")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) throw Error("Profile unavailable");
   return { supabase, user, profile: profile as { name: string | null } | null };
-}
-
-/**
- * Fechas "YYYY-MM-DD" en las que el usuario completó >= 1 tarea.
- * Se deriva de completed_at para no depender de la zona horaria del cliente.
- */
-export async function getCompletedTaskDates(): Promise<Set<string>> {
+});
+const activity = cache(async () => {
   const { supabase, user } = await getUserAndProfile();
-  const dates = new Set<string>();
-  if (!user) return dates;
-  const { data } = await supabase
-    .from("tasks")
-    .select("completed_at")
-    .eq("user_id", user.id)
-    .eq("status", "completed")
-    .not("completed_at", "is", null)
-    .order("completed_at", { ascending: false })
-    .limit(2000);
-  for (const row of (data ?? []) as { completed_at: string | null }[]) {
-    if (row.completed_at) dates.add(row.completed_at.slice(0, 10));
-  }
-  return dates;
+  if (!user) throw Error("auth");
+  const { data, error } = await supabase.rpc("activity_days");
+  if (error || !data) throw Error("Activity unavailable");
+  return data as { dates: string[]; today: string };
+});
+export async function getCompletedTaskDates() {
+  return new Set((await activity()).dates);
 }
-
-export async function getStreak(todayISO: string = toLocalISODate()): Promise<Streak> {
-  const dates = await getCompletedTaskDates();
-  return computeGlobalTaskStreak(dates, todayISO);
+export async function getStreak(todayISO?: string): Promise<Streak> {
+  const day = await activity();
+  return computeGlobalTaskStreak(new Set(day.dates), todayISO ?? day.today);
 }
-
 export async function getTaskLists(): Promise<TaskList[]> {
   const { supabase, user } = await getUserAndProfile();
-  if (!user) return [];
-  const { data } = await supabase
-    .from("task_lists")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("position")
-    .order("created_at");
-  return (data ?? []) as TaskList[];
+  if (!user) throw Error("auth");
+  const lists: TaskList[] = [];
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("task_lists")
+      .select("*", { count: "exact" })
+      .eq("user_id", user.id)
+      .order("position")
+      .order("created_at")
+      .order("id")
+      .range(lists.length, lists.length + 199);
+    if (error || !data || count === null) throw Error("Lists unavailable");
+    lists.push(...(data as TaskList[]));
+    if (lists.length >= count) return lists;
+    if (!data.length) throw Error("Incomplete lists");
+  }
 }
-
-export async function getTasks(): Promise<Task[]> {
+export async function getTaskPage(filters: Filters, cursor: unknown[] | null = null, size = 200) {
   const { supabase, user } = await getUserAndProfile();
-  if (!user) return [];
-  const { data } = await supabase
-    .from("tasks")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(500);
-  return (data ?? []) as Task[];
+  if (!user) throw Error("auth");
+  const { data, error } = await supabase.rpc("task_page", { filters, cursor_key: cursor, page_size: size });
+  if (error || !data) throw Error("Tasks unavailable");
+  return data as TaskPage;
 }
-
-export async function getTasksViewData(): Promise<{ lists: TaskList[]; tasks: Task[] }> {
-  const [lists, tasks] = await Promise.all([getTaskLists(), getTasks()]);
+export async function getTasks(filters: Filters = {}) {
+  const context = new Map<string, Task>();
+  const rows = await collectPages<Task>(async (cursor) => {
+    const page = await getTaskPage(filters, cursor);
+    for (const t of page.context) context.set(t.id, t);
+    return page;
+  });
+  for (const t of rows) context.delete(t.id);
+  return [...rows, ...context.values()];
+}
+export async function getTasksViewData(filters: Filters = {}) {
+  const [lists, tasks] = await Promise.all([getTaskLists(), getTasks(filters)]);
   return { lists, tasks };
 }

@@ -73,6 +73,7 @@ export type Streak = {
 };
 
 export type FocusSession = {
+  revision: number;
   id: string;
   user_id: string;
   task_id: string | null;

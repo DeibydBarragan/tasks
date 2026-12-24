@@ -6,11 +6,13 @@ import type { Task, TaskList } from "@/lib/types";
 
 /** Pills de filtro por lista (Todas + cada lista con contador de pendientes). */
 export function ListPills({
+  counts,
   lists,
   tasks,
   value,
   onChange,
 }: {
+  counts?:Record<string,number>;
   lists: TaskList[];
   tasks: Task[];
   value: string | "all";
@@ -27,11 +29,11 @@ export function ListPills({
           value === "all" ? "glass-pill-active" : "text-muted hover:text-foreground"
         }`}
       >
-        {t.all.allTab} ({tasks.filter((t) => t.status !== "completed").length})
+        {t.all.allTab} ({counts?Object.values(counts).reduce((sum,n)=>sum+n,0):tasks.filter((t) => t.status !== "completed").length})
       </button>
       {(() => {
         const ids = new Set(lists.map((l) => l.id));
-        const n = tasks.filter((t) => (!t.list_id || !ids.has(t.list_id)) && t.status !== "completed").length;
+        const n = counts?(counts.none??0):tasks.filter((t) => (!t.list_id || !ids.has(t.list_id)) && t.status !== "completed").length;
         const sel = value === "none";
         return (
           <button
@@ -48,7 +50,7 @@ export function ListPills({
         );
       })()}
       {lists.map((l) => {
-        const n = tasks.filter((t) => t.list_id === l.id && t.status !== "completed").length;
+        const n = counts?(counts[l.id]??0):tasks.filter((t) => t.list_id === l.id && t.status !== "completed").length;
         const sel = value === l.id;
         return (
           <button

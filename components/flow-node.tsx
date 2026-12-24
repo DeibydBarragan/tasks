@@ -1,4 +1,5 @@
 "use client";
+import {toast} from "@heroui/react";
 
 import { memo, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
@@ -8,7 +9,7 @@ import { ListIcon } from "@/components/list-icon";
 import { TaskFormModal, priorityColor } from "@/components/task-form-modal";
 import { useLang } from "@/components/language";
 import type { Task, TaskList } from "@/lib/types";
-import { toggleTaskStatus } from "@/actions/tasks";
+import { setTaskStatus } from "@/actions/tasks";
 import { shortDateLabel, toLocalISODate, formatHours } from "@/lib/dates";
 
 const TaskDetailModal = dynamic(
@@ -47,8 +48,8 @@ export const FlowNode = memo(function FlowNode({
     const prev = done;
     setDone(!prev);
     startTransition(async () => {
-      const res = await toggleTaskStatus(task.id);
-      if (res?.error) setDone(prev);
+      const res = await setTaskStatus(task.id,!prev);
+      if (res?.error) {setDone(prev);toast.danger(t.task.saveFail);}
     });
   }
 

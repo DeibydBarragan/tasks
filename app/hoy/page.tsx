@@ -8,7 +8,7 @@ import { TodayClient } from "@/components/today-client";
 export default async function HoyPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
-  const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData()]);
+  const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData({today:toLocalISODate(),context:true})]);
   const today = toLocalISODate();
 
   return (

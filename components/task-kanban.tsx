@@ -58,7 +58,7 @@ export function TaskKanban({
     setDragId(null);
     setOverId(null);
     if ((task.list_id ?? null) === targetListId) return;
-    await moveTaskList(taskId, targetListId);
+    if((await moveTaskList(taskId, targetListId)).error){toast.danger(t.task.saveFail);return}
   }
 
   function resetCardDrag() {
@@ -85,7 +85,7 @@ export function TaskKanban({
     if ((source.list_id ?? null) !== (target.list_id ?? null)) {
       resetCardDrag();
       startReorder(async () => {
-        await moveTaskList(sourceId, target.list_id);
+        if((await moveTaskList(sourceId, target.list_id)).error){toast.danger(t.task.saveFail);return}
       });
       return;
     }

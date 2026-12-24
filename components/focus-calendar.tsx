@@ -1,4 +1,5 @@
 "use client";
+import {toast} from "@heroui/react"
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@heroui/react";
@@ -12,7 +13,7 @@ import { formatElapsed, useFocus } from "@/components/focus-provider";
 import { useLang } from "@/components/language";
 import { FadeIn } from "@/components/animated";
 import { deleteSession } from "@/actions/focus";
-import type { Task, TaskList } from "@/lib/types";
+import type { TaskList } from "@/lib/types";
 import { formatHours, monthYearLabel } from "@/lib/dates";
 import type { Lang } from "@/lib/i18n/dictionaries";
 import type { FocusSessionRow } from "@/components/focus-week";
@@ -44,11 +45,10 @@ function secsOf(s: FocusSessionRow, now: number): number {
 
 export function FocusCalendar({
   lists,
-  tasks,
   today,
 }: {
   lists: TaskList[];
-  tasks: Task[];
+
   today: string;
 }) {
   const { lang, t } = useLang();
@@ -167,13 +167,12 @@ export function FocusCalendar({
             </span>
             <FocusManualModal
               lists={lists}
-              tasks={tasks}
               onDone={() => {
                 fetchMonth();
                 refreshPill();
               }}
             />
-            <FocusStartModal lists={lists} tasks={tasks} />
+            <FocusStartModal lists={lists} />
           </span>
         </div>
       </FadeIn>
@@ -301,7 +300,7 @@ export function FocusCalendar({
                     message={t.all.clearAsk}
                     confirmLabel={t.all.confirm}
                     onConfirm={async () => {
-                      await deleteSession(s.id);
+                      if((await deleteSession(s.id)).error){toast.danger(t.task.saveFail);return}
                       fetchMonth();
                       refreshPill();
                     }}

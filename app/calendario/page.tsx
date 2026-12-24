@@ -1,15 +1,16 @@
 import { redirect } from "next/navigation";
 import { getDictionary } from "@/lib/i18n/server";
 import { getStreak, getTasksViewData, getUserAndProfile } from "@/lib/queries";
-import { toLocalISODate } from "@/lib/dates";
+import { monthRange,toLocalISODate } from "@/lib/dates";
 import { AppShell } from "@/components/app-shell";
 import { CalendarView } from "@/components/calendar-view";
 
 export default async function CalendarioPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
-  const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData()]);
-  const today = toLocalISODate();
+  const now=new Date();
+ const [{ lang }, streak, { lists, tasks }] = await Promise.all([getDictionary(), getStreak(), getTasksViewData(monthRange(now.getFullYear(),now.getMonth()))]);
+  const today = toLocalISODate(now);
 
   return (
     <AppShell

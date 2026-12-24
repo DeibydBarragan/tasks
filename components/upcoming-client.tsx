@@ -8,6 +8,7 @@ import { TaskFormModal } from "@/components/task-form-modal";
 import { TaskListGroup } from "@/components/today-client";
 import { TaskKanban } from "@/components/task-kanban";
 import { TaskChainTrack } from "@/components/task-chain-track";
+import {useScopedTasks} from "./use-scoped-tasks"
 import { useToday } from "@/components/use-today";
 import { ListPills } from "@/components/list-pills";
 import { ViewSwitch } from "@/components/view-switch";
@@ -21,7 +22,7 @@ import { addDaysISO, shortDateLabel, formatHours } from "@/lib/dates";
 
 export function UpcomingClient({
   lists,
-  tasks,
+  tasks:initial,
   today: serverToday,
 }: {
   lists: TaskList[];
@@ -30,6 +31,7 @@ export function UpcomingClient({
 }) {
   const { lang, t } = useLang();
   const today = useToday(serverToday);
+ const tasks=useScopedTasks(initial,serverToday,today,{from:addDaysISO(today,1),to:addDaysISO(today,7),context:true});
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [sort, setSort] = useState<SortOption>("due_date");
@@ -62,7 +64,7 @@ export function UpcomingClient({
   }, [tasks, today, query, sort, lang]);
 
   // Vista Flujos: cadenas completas + fantasmas fuera de lista
-  const weekChains = useMemo(() => buildTaskChains(pillScope), [pillScope]);
+  const weekChains = useMemo(() => buildTaskChains(tasks).filter(c=>c.tasks.some(t=>pillScope.some(p=>p.id===t.id))), [tasks,pillScope]);
   const weekChainedIds = useMemo(
     () => new Set(weekChains.flatMap((ch) => ch.tasks.map((t) => t.id))),
     [weekChains]
@@ -76,8 +78,8 @@ export function UpcomingClient({
     [pillScope, weekChainedIds, showCompleted, listId]
   );
   const isInWeekScope = useMemo(
-    () => (t: Task) => listId === "all" || t.list_id === listId || (listId === "none" && !t.list_id),
-    [listId]
+    () => (t: Task) => pillScope.some(p=>p.id===t.id)&&(listId === "all" || t.list_id === listId || (listId === "none" && !t.list_id)),
+    [listId,pillScope]
   );
   const shownDays = useMemo(
     () =>
@@ -130,7 +132,7 @@ export function UpcomingClient({
       )}
 
       {viewMode === "kanban" ? (
-        <TaskKanban lists={lists} tasks={pillScope} sort={sort} />
+        <TaskKanban lists={lists} tasks={pillScope.filter(t=>showCompleted||t.status==="pending")} sort={sort} />
       ) : viewMode === "chain" ? (
         <TaskChainTrack
           chains={weekChains}

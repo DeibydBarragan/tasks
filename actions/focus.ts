@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { success, failure, dbFailure } from "@/lib/action-result";
 import { createClient } from "@/lib/supabase/server";
 import type { ActiveFocus, FocusSession } from "@/lib/types";
 import type { Task } from "@/lib/types";
@@ -14,28 +14,13 @@ function revalidateFocus() {
   for (const p of FOCUS_PATHS) revalidatePath(p);
 }
 
-async function closeOpen(supabase: SupabaseClient, userId: string) {
-  const { data: open } = await supabase
-    .from("focus_sessions")
-    .select("id, started_at")
-    .eq("user_id", userId)
-    .is("ended_at", null)
-    .order("started_at", { ascending: false })
-    .limit(1);
-  for (const s of (open ?? []) as { id: string; started_at: string }[]) {
-    const secs = Math.max(0, Math.floor((Date.now() - new Date(s.started_at).getTime()) / 1000));
-    await supabase
-      .from("focus_sessions")
-      .update({ ended_at: new Date().toISOString(), duration_seconds: secs })
-      .eq("id", s.id);
-  }
-}
-
 export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return null;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("focus_sessions")
     .select("*, tasks(*), task_lists(name, color)")
     .eq("user_id", user.id)
@@ -43,6 +28,7 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
     .order("started_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw Error("Focus unavailable");
   if (!data) return null;
   const row = data as FocusSession & {
     tasks: Task | null;
@@ -51,6 +37,7 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
   return {
     session: {
       id: row.id,
+      revision: row.revision,
       user_id: row.user_id,
       task_id: row.task_id,
       list_id: row.list_id,
@@ -74,53 +61,27 @@ function normUuid(v: string | null | ""): string | null {
   return !v ? null : v;
 }
 
+async function transition(op: string, task: string | null, expected?: string, version?: number) {
+  const db = await createClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return failure("auth");
+  const { data, error } = await db.rpc("focus_transition", { op, task, expected, version });
+  if (error || !data?.row) return dbFailure(error);
+  revalidateFocus();
+  return success(data.row as FocusSession, data.affected);
+}
 export async function startFocus(formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "auth" };
   const parsed = uuidOrEmpty.safeParse(String(formData.get("task_id") ?? ""));
-  if (!parsed.success) return { error: "saveFail" };
-  const taskId = normUuid(parsed.data);
-
-  let listId: string | null = null;
-  if (taskId) {
-    const { data: t } = await supabase
-      .from("tasks")
-      .select("id, list_id")
-      .eq("id", taskId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (!t) return { error: "notFound" };
-    listId = (t as { list_id: string | null }).list_id;
-  }
-
-  await closeOpen(supabase, user.id);
-  const { error } = await supabase.from("focus_sessions").insert({
-    user_id: user.id,
-    task_id: taskId,
-    list_id: listId,
-  });
-  if (error) return { error: "saveFail" };
-  revalidateFocus();
-  return {};
+  if (!parsed.success) return failure("saveFail");
+  return transition("start", normUuid(parsed.data));
 }
-
-export async function stopFocus() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "auth" };
-  await closeOpen(supabase, user.id);
-  revalidateFocus();
-  return {};
+export async function stopFocus(id: string, revision: number) {
+  return transition("stop", null, id, revision);
 }
-
-export async function discardFocus() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "auth" };
-  await supabase.from("focus_sessions").delete().eq("user_id", user.id).is("ended_at", null);
-  revalidateFocus();
-  return {};
+export async function discardFocus(id: string, revision: number) {
+  return transition("discard", null, id, revision);
 }
 
 const manualSchema = z.object({
@@ -132,60 +93,89 @@ const manualSchema = z.object({
 
 export async function createManualSession(formData: FormData) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "auth" };
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return failure("auth");
   const parsed = manualSchema.safeParse({
     task_id: String(formData.get("task_id") ?? ""),
     started_at: String(formData.get("started_at") ?? ""),
     ended_at: String(formData.get("ended_at") ?? ""),
     note: String(formData.get("note") ?? "") || null,
   });
-  if (!parsed.success) return { error: "saveFail" };
+  if (!parsed.success) return failure("saveFail");
   const start = new Date(parsed.data.started_at).getTime();
   const end = new Date(parsed.data.ended_at).getTime();
-  if (!(end > start) || end - start > 24 * 3600 * 1000) return { error: "saveFail" };
+  if (!(end > start) || end - start > 24 * 3600 * 1000) return failure("saveFail");
   const taskId = normUuid(parsed.data.task_id);
   let listId: string | null = null;
   if (taskId) {
-    const { data: t } = await supabase
+    const { data: t, error: readError } = await supabase
       .from("tasks")
       .select("id, list_id")
       .eq("id", taskId)
       .eq("user_id", user.id)
       .maybeSingle();
-    if (!t) return { error: "notFound" };
+    if (readError || !t) return dbFailure(readError);
     listId = (t as { list_id: string | null }).list_id;
   }
-  const { error } = await supabase.from("focus_sessions").insert({
-    user_id: user.id,
-    task_id: taskId,
-    list_id: listId,
-    started_at: new Date(start).toISOString(),
-    ended_at: new Date(end).toISOString(),
-    duration_seconds: Math.floor((end - start) / 1000),
-    note: parsed.data.note,
-  });
-  if (error) return { error: "saveFail" };
+  const { data, error } = await supabase
+    .from("focus_sessions")
+    .insert({
+      user_id: user.id,
+      task_id: taskId,
+      list_id: listId,
+      started_at: new Date(start).toISOString(),
+      ended_at: new Date(end).toISOString(),
+      duration_seconds: Math.floor((end - start) / 1000),
+      note: parsed.data.note,
+    })
+    .select()
+    .single();
+  if (error || !data) return dbFailure(error);
   revalidateFocus();
-  return {};
+  return success(data);
 }
 
 export async function deleteSession(id: string) {
   const supabase = await createClient();
-  await supabase.from("focus_sessions").delete().eq("id", id);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return failure("auth");
+  const { data, error } = await supabase
+    .from("focus_sessions")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .not("ended_at", "is", null)
+    .select()
+    .maybeSingle();
+  if (error || !data) return dbFailure(error);
   revalidateFocus();
+  return success(data);
 }
 
 export async function getFocusRange(fromISO: string, toISO: string) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return [];
-  const { data } = await supabase
-    .from("focus_sessions")
-    .select("*, tasks(title), task_lists(name, color)")
-    .eq("user_id", user.id)
-    .gte("started_at", fromISO)
-    .lt("started_at", toISO)
-    .order("started_at");
-  return (data ?? []) as unknown[];
+  const rows: unknown[] = [];
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("focus_sessions")
+      .select("*, tasks(title), task_lists(name, color)", { count: "exact" })
+      .eq("user_id", user.id)
+      .gte("started_at", fromISO)
+      .lt("started_at", toISO)
+      .order("started_at")
+      .order("id")
+      .range(rows.length, rows.length + 199);
+    if (error || !data || count === null) throw Error("Focus unavailable");
+    rows.push(...data);
+    if (rows.length >= count) return rows;
+    if (!data.length) throw Error("Incomplete range");
+  }
 }

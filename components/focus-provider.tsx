@@ -64,7 +64,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/focus/active", { cache: "no-store" });
-      const json = (await res.json()) as { active: ActiveFocus | null };
+      if(!res.ok)return;const json = (await res.json()) as { active: ActiveFocus | null };
       setActive(json.active);
       if (json.active?.task) setFocusedTask(json.active.task);
     } catch {
@@ -100,10 +100,10 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   async function stop() {
     if (!activeRef.current || stopping) return;
     setStopping(true);
-    const res = await stopFocus();
+    const {id,revision}=activeRef.current.session;const res = await stopFocus(id,revision).catch(()=>({error:"network"}));
     setStopping(false);
     if (res?.error) {
-      toast.danger("Error");
+      toast.danger("Error");await refresh();
     } else {
       setActive(null);
       refresh();

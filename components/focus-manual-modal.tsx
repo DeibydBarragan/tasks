@@ -1,4 +1,5 @@
 "use client";
+import {useScopedTasks} from "./use-scoped-tasks"
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button, Input, Label, Spinner, TextField } from "@heroui/react";
@@ -7,7 +8,7 @@ import { GlassModal } from "@/components/glass-modal";
 import { SearchableSelect } from "@/components/searchable-select";
 import { useLang } from "@/components/language";
 import { createManualSession } from "@/actions/focus";
-import type { Task, TaskList } from "@/lib/types";
+import type { TaskList } from "@/lib/types";
 
 function toLocalInput(d: Date): { date: string; time: string } {
   const y = d.getFullYear();
@@ -21,7 +22,6 @@ function toLocalInput(d: Date): { date: string; time: string } {
 /** Crea una sesión manual: tarea + fecha + inicio/fin (ISO calculado en cliente). */
 export function FocusManualModal({
   lists,
-  tasks,
   defaultDate,
   defaultStart,
   defaultEnd,
@@ -29,7 +29,7 @@ export function FocusManualModal({
   onDone,
 }: {
   lists: TaskList[];
-  tasks: Task[];
+
   defaultDate?: string;
   defaultStart?: string;
   defaultEnd?: string;
@@ -46,6 +46,7 @@ export function FocusManualModal({
   const [end, setEnd] = useState(defaultEnd ?? init.time);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
+ const tasks=useScopedTasks(undefined, "closed",isOpen?"open":"closed",{done:true});
 
   // Apertura externa con preset (clic en un hueco de la semana).
   useEffect(() => {

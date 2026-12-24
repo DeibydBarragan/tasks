@@ -22,55 +22,48 @@ export function adminClient() {
   return createClient(url, key);
 }
 
-export type PushSub = { id: string; endpoint: string; p256dh: string; auth: string };
-
-/** Envía a todas las suscripciones; borra las muertas (410/404). Retorna enviadas. */
-export async function sendToUser(
-  supabase: ReturnType<typeof adminClient>,
-  userId: string,
-  subs: PushSub[],
-  payload: { title: string; body: string; url: string }
-): Promise<number> {
-  vapid();
-  let sent = 0;
-  await Promise.all(
-    subs.map(async (s) => {
-      try {
-        await webpush.sendNotification(
-          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify(payload)
-        );
-        sent++;
-      } catch (err: unknown) {
-        const status = (err as { statusCode?: number })?.statusCode;
-        if (status === 410 || status === 404) {
-          await supabase.from("push_subscriptions").delete().eq("id", s.id);
-        }
-      }
-    })
-  );
-  return sent;
-}
-
-/** ¿Ahora cae en horario silencioso del usuario? Horas "HH:mm" en su zona. */
-export function inQuietHours(
-  quietStart: string | null,
-  quietEnd: string | null,
-  timeZone: string | null,
-  now: Date = new Date()
-): boolean {
-  if (!quietStart || !quietEnd) return false;
+export type Delivery = {
+  id: string;
+  lease: string;
+  attempts: number;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  title: string | null;
+  reminder: string | null;
+  day: string | null;
+  total: number | null;
+  due: string | null;
+};
+export async function deliver(job: Delivery): Promise<"sent" | "retry" | "dead" | "gone"> {
+  const payload = job.reminder
+    ? { title: "Recordatorio", body: job.title, url: "/hoy", tag: job.reminder }
+    : {
+        title: "Tareas vencidas",
+        body: String(job.total) + " pendientes",
+        url: "/hoy",
+        tag: "overdue-" + job.day,
+      };
   try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZone: timeZone ?? undefined,
-    }).format(now);
-    const cur = parts.slice(0, 5);
-    if (quietStart <= quietEnd) return cur >= quietStart && cur < quietEnd;
-    return cur >= quietStart || cur < quietEnd;
-  } catch {
-    return false;
+    vapid();
+    const url = new URL(job.endpoint);
+    if (
+      url.protocol !== "https:" ||
+      url.port ||
+      !/^(fcm\.googleapis\.com|android\.googleapis\.com|([a-z0-9-]+\.)*(push\.services\.mozilla\.com|web\.push\.apple\.com|notify\.windows\.com))$/.test(
+        url.hostname,
+      )
+    )
+      return "dead";
+    await webpush.sendNotification(
+      { endpoint: job.endpoint, keys: { p256dh: job.p256dh, auth: job.auth } },
+      JSON.stringify(payload),
+      { timeout: 5000 },
+    );
+    return "sent";
+  } catch (e) {
+    const status = (e as { statusCode?: number }).statusCode;
+    if (status === 404 || status === 410) return "gone";
+    return !status || status === 408 || status === 429 || status >= 500 ? "retry" : "dead";
   }
 }

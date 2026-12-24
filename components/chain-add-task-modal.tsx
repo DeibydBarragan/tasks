@@ -1,4 +1,5 @@
 "use client";
+import {useScopedTasks} from "./use-scoped-tasks"
 
 import { useMemo, useState, useTransition } from "react";
 import { Button, Input, Label, Spinner, TextField } from "@heroui/react";
@@ -25,7 +26,7 @@ type Props = {
   chain: TaskChain;
   position: "start" | "end";
   lists: TaskList[];
-  tasks: Task[];
+  tasks?: Task[];
 };
 
 export function ChainAddTaskModal({
@@ -34,12 +35,13 @@ export function ChainAddTaskModal({
   chain,
   position,
   lists,
-  tasks,
+  tasks:provided,
 }: Props) {
   const { t } = useLang();
   const [tab, setTab] = useState<"new" | "existing">("new");
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
+ const tasks=useScopedTasks(provided, "closed",isOpen?"open":"closed",{done:false});
 
   const head = chain.tasks[0];
   const tail = chain.tasks[chain.tasks.length - 1];
@@ -128,16 +130,16 @@ export function ChainAddTaskModal({
 
         res = await addTaskToChain({
           headTaskId: head.id,
-          tailTaskId: tail.id,
+          tailTaskId: tail.id,targetVersion:targetReferenceTask.updated_at,
           position,
           formData: fd,
         });
       } else {
         res = await addTaskToChain({
           headTaskId: head.id,
-          tailTaskId: tail.id,
+          tailTaskId: tail.id,targetVersion:targetReferenceTask.updated_at,
           position,
-          existingTaskId: selectedTaskId!,
+          existingTaskId: selectedTaskId!,version:selectedTaskObj?.updated_at,
         });
       }
 

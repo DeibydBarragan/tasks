@@ -10,7 +10,8 @@ import { useToday } from "@/components/use-today";
 import { FadeIn } from "@/components/animated";
 import type { Task, TaskList } from "@/lib/types";
 import { applyTaskFilters } from "@/lib/task-filters";
-import { longDateLabel, monthYearLabel } from "@/lib/dates";
+import {useScopedTasks} from "./use-scoped-tasks"
+import { monthRange,longDateLabel, monthYearLabel } from "@/lib/dates";
 import type { Lang } from "@/lib/i18n/dictionaries";
 
 function weekdayNames(lang: Lang): string[] {
@@ -35,7 +36,7 @@ function monthCells(year: number, month: number): (string | null)[] {
 
 export function CalendarView({
   lists,
-  tasks,
+  tasks:initial,
   today: serverToday,
 }: {
   lists: TaskList[];
@@ -48,6 +49,7 @@ export function CalendarView({
     y: Number(today.slice(0, 4)),
     m: Number(today.slice(5, 7)) - 1,
   }));
+ const tasks=useScopedTasks(initial,serverToday.slice(0,7),ym.y+"-"+String(ym.m+1).padStart(2,"0"),monthRange(ym.y,ym.m));
   const [selected, setSelected] = useState<string | null>(null);
 
   const listById = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
