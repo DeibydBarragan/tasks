@@ -10,20 +10,30 @@ import { TaskCard } from "@/components/task-card";
 import { useLang } from "@/components/language";
 import { FadeIn, Stagger, StaggerItem } from "@/components/animated";
 import type { SortOption, Task, TaskList } from "@/lib/types";
-import { applyTaskFilters, filterByList } from "@/lib/task-filters";
+import { useMatrix } from "@/features/tasks/use-matrix";
+import type { MatrixPages, QuadrantKey } from "@/lib/task-page";
 import { moveTaskQuadrant, reorderTasks } from "@/actions/tasks";
 
-type QuadrantKey = "do" | "schedule" | "delegate" | "eliminate";
-
 /** Menú rápido para mover una tarea a otro cuadrante. */
-function MoveMenu({ task, current, titles }: { task: Task; current: QuadrantKey; titles: { key: QuadrantKey; title: string; color: string; urgent: boolean; important: boolean }[] }) {
+function MoveMenu({
+  task,
+  current,
+  titles,
+}: {
+  task: Task;
+  current: QuadrantKey;
+  titles: { key: QuadrantKey; title: string; color: string; urgent: boolean; important: boolean }[];
+}) {
   const { t } = useLang();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function move(q: { urgent: boolean; important: boolean }) {
     setSaving(true);
-    if((await moveTaskQuadrant(task.id, q.urgent, q.important)).error){toast.danger(t.task.saveFail);return}
+    if ((await moveTaskQuadrant(task.id, q.urgent, q.important)).error) {
+      toast.danger(t.task.saveFail);
+      return;
+    }
     setSaving(false);
     setOpen(false);
   }
@@ -41,27 +51,23 @@ function MoveMenu({ task, current, titles }: { task: Task; current: QuadrantKey;
       </button>
       {open && (
         <>
-          <span
-            className="fixed inset-0 z-10 cursor-default"
-            onClick={() => setOpen(false)}
-            aria-hidden
-          />
+          <span className="fixed inset-0 z-10 cursor-default" onClick={() => setOpen(false)} aria-hidden />
           <span className="glass-dropdown absolute right-0 top-9 z-20 flex w-48 flex-col gap-0.5 p-1.5">
-            {titles.filter((q) => q.key !== current).map((q) => (
-              <button
-                key={q.key}
-                type="button"
-                disabled={saving}
-                onClick={() => move(q)}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-foreground hover:bg-default/15 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: q.color }} />
-                <span className="flex-1 font-medium">{q.title}</span>
-                {saving && (
-                  <Spinner size="sm" color="current" className="h-3.5 w-3.5 text-muted" />
-                )}
-              </button>
-            ))}
+            {titles
+              .filter((q) => q.key !== current)
+              .map((q) => (
+                <button
+                  key={q.key}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => move(q)}
+                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-foreground hover:bg-default/15 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: q.color }} />
+                  <span className="flex-1 font-medium">{q.title}</span>
+                  {saving && <Spinner size="sm" color="current" className="h-3.5 w-3.5 text-muted" />}
+                </button>
+              ))}
           </span>
         </>
       )}
@@ -69,8 +75,8 @@ function MoveMenu({ task, current, titles }: { task: Task; current: QuadrantKey;
   );
 }
 
-export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: Task[] }) {
-  const { lang, t } = useLang();
+export function EisenhowerMatrix({ lists, initial }: { lists: TaskList[]; initial: MatrixPages }) {
+  const { t } = useLang();
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [sort, setSort] = useState<SortOption>("priority");
@@ -89,20 +95,51 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     urgent: boolean;
     important: boolean;
   }[] = [
-    { key: "do", title: t.matrix.q1t, subtitle: t.matrix.q1s, color: "#EF4444", urgent: true, important: true },
-    { key: "schedule", title: t.matrix.q2t, subtitle: t.matrix.q2s, color: "#2563EB", urgent: false, important: true },
-    { key: "delegate", title: t.matrix.q3t, subtitle: t.matrix.q3s, color: "#F59E0B", urgent: true, important: false },
-    { key: "eliminate", title: t.matrix.q4t, subtitle: t.matrix.q4s, color: "#64748B", urgent: false, important: false },
+    {
+      key: "do",
+      title: t.matrix.q1t,
+      subtitle: t.matrix.q1s,
+      color: "#EF4444",
+      urgent: true,
+      important: true,
+    },
+    {
+      key: "schedule",
+      title: t.matrix.q2t,
+      subtitle: t.matrix.q2s,
+      color: "#2563EB",
+      urgent: false,
+      important: true,
+    },
+    {
+      key: "delegate",
+      title: t.matrix.q3t,
+      subtitle: t.matrix.q3s,
+      color: "#F59E0B",
+      urgent: true,
+      important: false,
+    },
+    {
+      key: "eliminate",
+      title: t.matrix.q4t,
+      subtitle: t.matrix.q4s,
+      color: "#64748B",
+      urgent: false,
+      important: false,
+    },
   ];
 
+  const {
+    tasks,
+    rows: filtered,
+    pages,
+    busy,
+    failed,
+    more,
+    retry,
+  } = useMatrix(initial, query, listId, showCompleted, sort);
   const byId = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const listById = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
-
-  const filtered = useMemo(
-    () =>
-      applyTaskFilters(filterByList(tasks, listId), { query, showCompleted, sort, lang }),
-    [tasks, listId, query, showCompleted, sort, lang]
-  );
 
   async function handleDrop(e: React.DragEvent, q: (typeof QUADRANTS)[number]) {
     e.preventDefault();
@@ -116,24 +153,30 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     }
     // Soltar en el fondo: cambia de cuadrante (o reordena al final si ya está aquí).
     if (task.is_urgent === q.urgent && task.is_important === q.important) {
-      const inQ = filtered.filter(
-        (t) => t.is_urgent === q.urgent && t.is_important === q.important
-      );
+      const inQ = filtered.filter((t) => t.is_urgent === q.urgent && t.is_important === q.important);
       const ids = inQ.map((t) => t.id).filter((id) => id !== taskId);
       ids.push(taskId);
       setDragId(null);
       setOverId(null);
       if (ids.every((id, i) => inQ[i]?.id === id)) return;
       startReorder(async () => {
-        const last=inQ.at(-1);
-        if(!last)return;
-        const res=await reorderTasks({id:task.id,updated_at:task.updated_at},{id:last.id,updated_at:last.updated_at},true,sort);
+        const last = inQ.at(-1);
+        if (!last) return;
+        const res = await reorderTasks(
+          { id: task.id, updated_at: task.updated_at },
+          { id: last.id, updated_at: last.updated_at },
+          true,
+          sort,
+        );
         if (res?.error) toast.danger(t.errors.orderConflict);
       });
       return;
     }
     setDragId(null);
-    if((await moveTaskQuadrant(taskId, q.urgent, q.important)).error){toast.danger(t.task.saveFail);return}
+    if ((await moveTaskQuadrant(taskId, q.urgent, q.important)).error) {
+      toast.danger(t.task.saveFail);
+      return;
+    }
   }
 
   function resetCardDrag() {
@@ -148,7 +191,7 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     e: React.DragEvent,
     targetId: string,
     q: (typeof QUADRANTS)[number],
-    quadrantTasks: Task[]
+    quadrantTasks: Task[],
   ) {
     e.preventDefault();
     e.stopPropagation();
@@ -170,7 +213,10 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     ) {
       resetCardDrag();
       startReorder(async () => {
-        if((await moveTaskQuadrant(sourceId, q.urgent, q.important)).error){toast.danger(t.task.saveFail);return}
+        if ((await moveTaskQuadrant(sourceId, q.urgent, q.important)).error) {
+          toast.danger(t.task.saveFail);
+          return;
+        }
       });
       return;
     }
@@ -181,21 +227,24 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
     resetCardDrag();
     if (!moved) return;
     startReorder(async () => {
-      const res = await reorderTasks({id:source.id,updated_at:source.updated_at},{id:target.id,updated_at:target.updated_at},after,sort);
+      const res = await reorderTasks(
+        { id: source.id, updated_at: source.updated_at },
+        { id: target.id, updated_at: target.updated_at },
+        after,
+        sort,
+      );
       if (res?.error) toast.danger(t.errors.orderConflict);
     });
   }
 
-  const pendingTotal = tasks.filter((task) => task.status !== "completed").length;
+  const pendingTotal = Object.values(pages).reduce((n, p) => n + p.pending, 0);
 
   return (
     <div className="flex flex-col gap-5">
       <FadeIn>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-balance">
-              {t.matrix.title}
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">{t.matrix.title}</h1>
             <p className="mt-1 text-sm text-muted">
               {pendingTotal === 0
                 ? t.matrix.empty
@@ -218,14 +267,24 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
       </FadeIn>
 
       <FadeIn delay={0.04}>
-        <ListPills lists={lists} tasks={tasks} value={listId} onChange={setListId} />
+        <ListPills
+          counts={pages.do.counts ?? {}}
+          lists={lists}
+          tasks={tasks}
+          value={listId}
+          onChange={setListId}
+        />
       </FadeIn>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
+      {failed && (
+        <button type="button" onClick={retry}>
+          {t.task.saveFail} ↻
+        </button>
+      )}
+      {busy && <Spinner />}
+      <div aria-busy={busy} className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
         {QUADRANTS.map((q, qi) => {
-          const inQuadrant = filtered.filter(
-            (task) => task.is_urgent === q.urgent && task.is_important === q.important
-          );
+          const inQuadrant = pages[q.key].items;
           return (
             <FadeIn key={q.key} delay={0.05 + qi * 0.04}>
               <section
@@ -257,7 +316,7 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
                       <span className="block truncate text-sm font-semibold text-foreground">
                         {q.title}
                         <span className="ml-1.5 text-[11px] font-normal text-muted tabular-nums">
-                          ({inQuadrant.filter((task) => task.status !== "completed").length})
+                          ({pages[q.key].pending})
                         </span>
                       </span>
                       <span className="block truncate text-[11px] text-muted">{q.subtitle}</span>
@@ -327,6 +386,16 @@ export function EisenhowerMatrix({ lists, tasks }: { lists: TaskList[]; tasks: T
                       ))}
                     </Stagger>
                   </div>
+                )}
+                {pages[q.key].total > inQuadrant.length && (
+                  <button
+                    type="button"
+                    className="mt-auto rounded-xl border border-border p-2 text-sm"
+                    disabled={busy}
+                    onClick={() => void more(q.key)}
+                  >
+                    {t.all.showMore} ({pages[q.key].total - inQuadrant.length})
+                  </button>
                 )}
               </section>
             </FadeIn>

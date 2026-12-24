@@ -1,7 +1,8 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { Button, Tabs } from "@heroui/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Button } from "@heroui/react";
 import { LanguageToggle, useLang } from "@/components/language";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { StreakBadge } from "@/components/streak-badge";
@@ -20,7 +21,6 @@ export function AppNav({
 }) {
   const { t } = useLang();
   const pathname = usePathname();
-  const router = useRouter();
   const firstName = name?.trim().split(/\s+/)[0];
   const selectedTab = pathname.startsWith("/enfoque") ? "/enfoque" : pathname;
 
@@ -36,7 +36,9 @@ export function AppNav({
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/15 dark:border-white/10 bg-background/85 dark:bg-background/80 backdrop-blur-xl">
-      <div className={`mx-auto flex items-center justify-between px-5 py-3 transition-all duration-300 ${containerClass}`}>
+      <div
+        className={`mx-auto flex items-center justify-between px-5 py-3 transition-all duration-300 ${containerClass}`}
+      >
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold tracking-tight" translate="no">
             tasks
@@ -53,15 +55,33 @@ export function AppNav({
         </div>
       </div>
       <div className={`mx-auto overflow-x-auto px-5 pb-3 transition-all duration-300 ${containerClass}`}>
-        <Tabs selectedKey={selectedTab} onSelectionChange={(key) => router.push(String(key))}>
-          <Tabs.List aria-label={t.nav.navLabel}>
-            {LINKS.map((l) => (
-              <Tabs.Tab key={l.href} id={l.href}>
-                {l.label}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs>
+        <nav aria-label={t.nav.navLabel} className="flex w-max gap-1 rounded-2xl bg-default/40 p-1">
+          {LINKS.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              prefetch={false}
+              aria-current={selectedTab === href ? "page" : undefined}
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                const links = event.currentTarget.parentElement?.querySelectorAll("a");
+                if (!links) return;
+                event.preventDefault();
+                const index = Array.from(links).indexOf(event.currentTarget);
+                const next =
+                  event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? links.length - 1
+                      : (index + (event.key === "ArrowLeft" ? -1 : 1) + links.length) % links.length;
+                links[next].focus();
+              }}
+              className="rounded-xl px-3 py-2 text-sm text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
     </header>
   );

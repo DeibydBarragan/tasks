@@ -2,6 +2,7 @@
 import { expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import { FocusProvider } from "@/components/focus-provider";
+vi.mock("next/navigation", () => ({ usePathname: () => "/hoy" }));
 vi.mock("@/actions/tasks", () => ({ setTodayChecklistItem: vi.fn() }));
 vi.mock("@/actions/focus", () => ({ stopFocus: vi.fn() }));
 vi.mock("@/components/language", () => ({ useLang: () => ({ lang: "es", t: {} }) }));

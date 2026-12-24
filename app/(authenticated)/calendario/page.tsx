@@ -17,7 +17,7 @@ export default async function CalendarioPage() {
 
   return (
     <>
-      <CalendarView lists={lists} tasks={tasks} today={today} zone={zone} />
+      <CalendarView lists={lists} tasks={tasks} today={today} />
     </>
   );
 }

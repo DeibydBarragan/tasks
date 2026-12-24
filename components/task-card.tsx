@@ -1,27 +1,29 @@
 "use client";
-import {toast} from "@heroui/react"
+import {useProfileDay} from "./use-today";
+import { toast } from "@heroui/react";
 
-import { memo, useMemo, useState, useTransition } from "react";
+import { memo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button, Spinner } from "@heroui/react";
 import { ArrowRight, CalendarDays, Check, CheckCircle2, Link2, Pencil, Timer, Workflow } from "lucide-react";
 import type { Task, TaskList } from "@/lib/types";
-import { setTaskStatus, deleteTask,restoreTask } from "@/actions/tasks";
+import { deleteTask, restoreTask } from "@/actions/tasks";
 import { DeleteModal } from "@/components/delete-modal";
 import { GlassModal } from "@/components/glass-modal";
-import { buildTaskChains, findChainForTask } from "@/lib/chains";
+import { useTaskToggle } from "@/features/tasks/use-task-toggle";
+import { chainIndex } from "@/lib/chains";
 import { useLang } from "@/components/language";
 import { TaskFormModal, TaskListBadge, priorityColor } from "@/components/task-form-modal";
 import { FocusStartModal } from "@/components/focus-start-modal";
-import { isOverdueISO, shortDateLabel, toLocalISODate, formatHours } from "@/lib/dates";
+import { isOverdueISO, shortDateLabel, formatHours } from "@/lib/dates";
 
 const TaskDetailModal = dynamic(
   () => import("@/components/task-detail-modal").then((m) => m.TaskDetailModal),
-  { ssr: false }
+  { ssr: false },
 );
 const ChainPipelineModal = dynamic(
   () => import("@/components/chain-pipeline-modal").then((m) => m.ChainPipelineModal),
-  { ssr: false }
+  { ssr: false },
 );
 
 export const TaskCard = memo(function TaskCard({
@@ -49,24 +51,18 @@ export const TaskCard = memo(function TaskCard({
 }) {
   const { lang, t } = useLang();
   const stacked = actionsLayout === "bottom";
-  const [localDone, setDone] = useState(task.status === "completed");
+  const { done: localDone, pending, toggle } = useTaskToggle(task);
   const done = onToggleStatus ? task.status === "completed" : localDone;
-  const [pending, startTransition] = useTransition();
   const [nextInfo, setNextInfo] = useState<{ id: string; title: string } | null>(null);
   const [showPipeline, setShowPipeline] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
-  const today = toLocalISODate();
+  const today = useProfileDay();
   const color = priorityColor(task.priority);
   const overdue = !done && isOverdueISO(task.due_date, today);
 
-  const chain = useMemo(
-    () => findChainForTask(buildTaskChains(tasks), task.id),
-    [tasks, task.id]
-  );
-  const prevTask = useMemo(
-    () => tasks.find((t) => t.next_task_id === task.id),
-    [tasks, task.id]
-  );
+  const index = chainIndex(tasks);
+  const chain = index.byTask.get(task.id);
+  const prevTask = index.previous.get(task.id);
   const isChained = Boolean(task.next_task_id || prevTask);
 
   function handleToggle() {
@@ -74,18 +70,7 @@ export const TaskCard = memo(function TaskCard({
       onToggleStatus(task);
       return;
     }
-    const prev = done;
-    setDone(!prev);
-    startTransition(async () => {
-      const res = await setTaskStatus(task.id,!prev);
-      if (!res.ok) {
-        toast.danger(t.task.saveFail);
-        setDone(prev);
-      } else if (!prev && res?.next) {
-        // Se completó una tarea con siguiente paso: sugerirlo
-        setNextInfo(res.next);
-      }
-    });
+    toggle(setNextInfo);
   }
 
   function closeNext() {
@@ -95,183 +80,191 @@ export const TaskCard = memo(function TaskCard({
 
   return (
     <>
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label={`${t.task.openDetail}: ${task.title}`}
-      onClick={() => setDetailOpen(true)}
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          setDetailOpen(true);
-        }
-      }}
-      className={`rounded-2xl border border-border bg-surface p-3.5 transition-all cursor-pointer hover:border-border/60 ${
-        stacked ? "flex flex-col gap-2" : "flex items-start gap-3"
-      } ${done ? "opacity-60" : ""}`}
-    >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-      {/* Checkbox redondeado */}
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        aria-label={done ? t.task.markPending : t.task.markDone}
-        onClick={(e) => {
-          e.stopPropagation();
-          handleToggle();
-        }}
-        disabled={pending || statusPending}
-        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all cursor-pointer ${
-          done
-            ? "border-accent bg-accent text-accent-foreground"
-            : "border-muted hover:border-accent"
-        }`}
+      <div
+        onClick={() => setDetailOpen(true)}
+        className={`rounded-2xl border border-border bg-surface p-3.5 transition-all cursor-pointer hover:border-border/60 ${
+          stacked ? "flex flex-col gap-2" : "flex items-start gap-3"
+        } ${done ? "opacity-60" : ""}`}
       >
-        {pending ? (
-          <Spinner size="sm" color="current" className="h-3 w-3" />
-        ) : (
-          done && <Check size={14} strokeWidth={3} />
-        )}
-      </button>
-
-      {/* Contenido */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p
-          className={`text-sm font-medium leading-snug text-foreground ${
-            done ? "line-through text-muted" : ""
-          }`}
-        >
-          {task.title}
-        </p>
-        {task.description && !done && (
-          <p
-            title={task.description}
-            className="text-xs text-muted leading-relaxed line-clamp-2 break-words overflow-hidden text-ellipsis"
-          >
-            {task.description}
-          </p>
-        )}
-        {(task.checklist?.length ?? 0) > 0 && !done && (
-          <ChecklistProgress items={task.checklist ?? []} />
-        )}
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span
-            className="inline-flex items-center gap-0.5 text-[11px] font-semibold"
-            style={{ color }}
-            title={t.priorities[task.priority]}
-          >
-            P{task.priority}
-          </span>
-          {task.due_date && (
-            <span
-              className={`inline-flex items-center gap-1 text-[11px] ${
-                overdue ? "text-danger font-semibold" : "text-muted"
-              }`}
-            >
-              <CalendarDays size={12} />
-              {shortDateLabel(task.due_date, today, lang)}
-              {task.due_time ? ` · ${task.due_time}` : ""}
-            </span>
-          )}
-          <TaskListBadge list={list} truncate={false} />
-          {task.estimated_hours != null && (
-            <span
-              className="inline-flex items-center gap-1 text-[11px] text-muted tabular-nums"
-              title={t.task.estimated}
-            >
-              <Timer size={12} />
-              {formatHours(task.estimated_hours, lang)}
-            </span>
-          )}
-          {isChained && (
-            <span
-              className="inline-flex items-center gap-1 text-[11px] text-accent"
-              title={
-                prevTask
-                  ? `${t.task.previousIs}: ${prevTask.title}`
-                  : nextTitle
-                    ? `${t.task.nextIs}: ${nextTitle}`
-                    : t.task.chained
-              }
-            >
-              <Link2 size={12} />
-              <span className="truncate max-w-[140px]">
-                {prevTask
-                  ? `← ${prevTask.title}`
-                  : nextTitle
-                    ? `→ ${nextTitle}`
-                    : t.task.chained}
-              </span>
-            </span>
-          )}
-        </div>
-      </div>
-      </div>
-
-      {/* Acciones */}      <div
-        className={
-          stacked
-            ? "flex w-full items-center justify-end gap-0.5 border-t border-white/10 pt-2"
-            : "flex shrink-0 items-center gap-0.5"
-        }
-        onClick={(e) => e.stopPropagation()}
-      >
-        {extraActions}
-        {!hideFocusAction && <FocusStartModal
-          lists={lists}
-          tasks={tasks}
-          defaultTaskId={task.id}
-          trigger={
-            <span
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-muted hover:text-accent hover:bg-accent/15 transition-colors"
-              title={`${t.focus.start}: ${task.title}`}
-            >
-              <Timer size={15} />
-            </span>
-          }
-        />}
-        {chain && (
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          {/* Checkbox redondeado */}
           <button
             type="button"
-            aria-label={`${t.chains.view}: ${chain.name}`}
-            title={`${t.chains.view}: ${chain.name}`}
-            onClick={() => setShowPipeline(true)}
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-accent hover:bg-accent/15 transition-colors cursor-pointer"
+            role="checkbox"
+            aria-checked={done}
+            aria-label={done ? t.task.markPending : t.task.markDone}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleToggle();
+            }}
+            disabled={pending || statusPending}
+            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all cursor-pointer ${
+              done ? "border-accent bg-accent text-accent-foreground" : "border-muted hover:border-accent"
+            }`}
           >
-            <Workflow size={15} />
+            {pending ? (
+              <Spinner size="sm" color="current" className="h-3 w-3" />
+            ) : (
+              done && <Check size={14} strokeWidth={3} />
+            )}
           </button>
-        )}
-        <TaskFormModal
-          lists={lists}
-          tasks={tasks}
-          initial={task}
-          trigger={
-            <span
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-muted hover:text-foreground hover:bg-white/15 dark:hover:bg-white/10 transition-colors"
-              title={`${t.task.editAria} ${task.title}`}
+
+          {/* Contenido */}
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <button
+              type="button"
+              aria-label={`${t.task.openDetail}: ${task.title}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setDetailOpen(true);
+              }}
+              className={`text-left text-sm font-medium leading-snug text-foreground ${
+                done ? "line-through text-muted" : ""
+              }`}
             >
-              <Pencil size={15} />
-            </span>
+              {task.title}
+            </button>
+            {task.description && !done && (
+              <p
+                title={task.description}
+                className="text-xs text-muted leading-relaxed line-clamp-2 break-words overflow-hidden text-ellipsis"
+              >
+                {task.description}
+              </p>
+            )}
+            {(task.checklist?.length ?? 0) > 0 && !done && <ChecklistProgress items={task.checklist ?? []} />}
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span
+                className="inline-flex items-center gap-0.5 text-[11px] font-semibold"
+                style={{ color }}
+                title={t.priorities[task.priority]}
+              >
+                P{task.priority}
+              </span>
+              {task.due_date && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] ${
+                    overdue ? "text-danger font-semibold" : "text-muted"
+                  }`}
+                >
+                  <CalendarDays size={12} />
+                  {shortDateLabel(task.due_date, today, lang)}
+                  {task.due_time ? ` · ${task.due_time}` : ""}
+                </span>
+              )}
+              <TaskListBadge list={list} truncate={false} />
+              {task.estimated_hours != null && (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] text-muted tabular-nums"
+                  title={t.task.estimated}
+                >
+                  <Timer size={12} />
+                  {formatHours(task.estimated_hours, lang)}
+                </span>
+              )}
+              {isChained && (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] text-accent"
+                  title={
+                    prevTask
+                      ? `${t.task.previousIs}: ${prevTask.title}`
+                      : nextTitle
+                        ? `${t.task.nextIs}: ${nextTitle}`
+                        : t.task.chained
+                  }
+                >
+                  <Link2 size={12} />
+                  <span className="truncate max-w-[140px]">
+                    {prevTask ? `← ${prevTask.title}` : nextTitle ? `→ ${nextTitle}` : t.task.chained}
+                  </span>
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        {/* Acciones */}{" "}
+        <div
+          className={
+            stacked
+              ? "flex w-full items-center justify-end gap-0.5 border-t border-white/10 pt-2"
+              : "flex shrink-0 items-center gap-0.5"
           }
-        />
-        <DeleteModal
-          title={t.task.deleteTitle}
-          message={`«${task.title}» ${t.task.deleteMsg}`}
-          ariaLabel={`${t.task.deleteTitle}: ${task.title}`}
-          onConfirm={async () => {
-            let result=await deleteTask(task.id,task.updated_at)
- if(result.error==="activeFocus"){
- if(!confirm(lang==="es"?"¿Terminar el enfoque y mover esta tarea a la papelera?":"End focus and move this task to Trash?"))return
- result=await deleteTask(task.id,task.updated_at,true)
- }
- if(!result.ok){toast.danger(t.task.saveFail);return}
- toast.success(lang==="es"?"Tarea en la papelera":"Moved to Trash",{actionProps:{children:lang==="es"?"Deshacer":"Undo",onPress:async()=>{if(!(await restoreTask(task.id)).ok)toast.danger(t.task.saveFail)}}})
-          }}
-        />
+          onClick={(e) => e.stopPropagation()}
+        >
+          {extraActions}
+          {!hideFocusAction && (
+            <FocusStartModal
+              lists={lists}
+              tasks={tasks}
+              defaultTaskId={task.id}
+              trigger={
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-xl text-muted hover:text-accent hover:bg-accent/15 transition-colors"
+                  title={`${t.focus.start}: ${task.title}`}
+                >
+                  <Timer size={15} />
+                </span>
+              }
+            />
+          )}
+          {chain && (
+            <button
+              type="button"
+              aria-label={`${t.chains.view}: ${chain.name}`}
+              title={`${t.chains.view}: ${chain.name}`}
+              onClick={() => setShowPipeline(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-xl text-accent hover:bg-accent/15 transition-colors cursor-pointer"
+            >
+              <Workflow size={15} />
+            </button>
+          )}
+          <TaskFormModal
+            lists={lists}
+            tasks={tasks}
+            initial={task}
+            trigger={
+              <span
+                className="flex h-8 w-8 items-center justify-center rounded-xl text-muted hover:text-foreground hover:bg-white/15 dark:hover:bg-white/10 transition-colors"
+                title={`${t.task.editAria} ${task.title}`}
+              >
+                <Pencil size={15} />
+              </span>
+            }
+          />
+          <DeleteModal
+            title={t.task.deleteTitle}
+            message={`«${task.title}» ${t.task.deleteMsg}`}
+            ariaLabel={`${t.task.deleteTitle}: ${task.title}`}
+            onConfirm={async () => {
+              let result = await deleteTask(task.id, task.updated_at);
+              if (result.error === "activeFocus") {
+                if (
+                  !confirm(
+                    lang === "es"
+                      ? "¿Terminar el enfoque y mover esta tarea a la papelera?"
+                      : "End focus and move this task to Trash?",
+                  )
+                )
+                  return;
+                result = await deleteTask(task.id, task.updated_at, true);
+              }
+              if (!result.ok) {
+                toast.danger(t.task.saveFail);
+                return;
+              }
+              toast.success(lang === "es" ? "Tarea en la papelera" : "Moved to Trash", {
+                actionProps: {
+                  children: lang === "es" ? "Deshacer" : "Undo",
+                  onPress: async () => {
+                    if (!(await restoreTask(task.id)).ok) toast.danger(t.task.saveFail);
+                  },
+                },
+              });
+            }}
+          />
+        </div>
       </div>
-    </div>
 
       {/* Siguiente paso sugerido al completar una tarea encadenada */}
       <GlassModal
@@ -285,9 +278,7 @@ export const TaskCard = memo(function TaskCard({
             <CheckCircle2 size={32} />
           </span>
           <div className="flex flex-col gap-1.5 max-w-xs">
-            <h2 className="text-xl font-bold tracking-tight text-foreground">
-              {t.task.stepDone}
-            </h2>
+            <h2 className="text-xl font-bold tracking-tight text-foreground">{t.task.stepDone}</h2>
             <p className="text-sm text-muted leading-relaxed">
               {t.task.nextSuggested} <strong className="text-foreground">{nextInfo?.title}</strong>
             </p>
@@ -327,18 +318,17 @@ export const TaskCard = memo(function TaskCard({
         />
       )}
 
-      <TaskDetailModal
+      {detailOpen && <TaskDetailModal
         task={task}
         list={list}
         lists={lists}
         tasks={tasks}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-      />
+      />}
     </>
   );
 });
-
 
 function ChecklistProgress({ items }: { items: { id: string; text: string; done: boolean }[] }) {
   const done = items.filter((it) => it.done).length;
@@ -348,7 +338,9 @@ function ChecklistProgress({ items }: { items: { id: string; text: string; done:
       <span className="h-1 w-14 overflow-hidden rounded-full bg-white/20 dark:bg-white/10">
         <span className="block h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
       </span>
-      <span className="tabular-nums">{done}/{items.length}</span>
+      <span className="tabular-nums">
+        {done}/{items.length}
+      </span>
     </span>
   );
 }

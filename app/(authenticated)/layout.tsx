@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/time";
 import { redirect } from "next/navigation";
 import { getDictionary } from "@/lib/i18n/server";
 import { getUserAndProfile, getStreak } from "@/lib/queries";
@@ -7,8 +8,16 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
   const [{ lang }, streak] = await Promise.all([getDictionary(), getStreak()]);
+  const zone = profile?.zone ?? "UTC";
   return (
-    <AppShell key={user.id} lang={lang} name={profile?.name} streak={streak}>
+    <AppShell
+      zone={zone}
+      serverToday={localDate(zone)}
+      key={user.id}
+      lang={lang}
+      name={profile?.name}
+      streak={streak}
+    >
       {children}
     </AppShell>
   );

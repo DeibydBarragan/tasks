@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Inter } from "next/font/google";
 import { ToastProvider } from "@/components/toast-provider";
+import {LANG_COOKIE} from "@/lib/i18n/dictionaries";
 import { cookies } from "next/headers";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import "./globals.css";
@@ -31,7 +32,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const store = await cookies();
   const theme = store.get("tasks-theme")?.value === "dark" ? "dark" : null;
   return (
-    <html lang="es" suppressHydrationWarning className={theme ?? undefined}>
+    <html lang={store.get(LANG_COOKIE)?.value==="en"?"en":"es"} suppressHydrationWarning className={theme ?? undefined}>
       <head>
         <Script strategy="beforeInteractive" id="theme-init" dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

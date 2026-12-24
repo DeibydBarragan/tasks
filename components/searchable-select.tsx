@@ -4,6 +4,7 @@ import { useId, useMemo, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { ListIcon } from "@/components/list-icon";
+import { useTaskChoices } from "@/features/tasks/use-task-choices";
 import { useLang } from "@/components/language";
 
 export type SearchableOption = {
@@ -15,6 +16,8 @@ export type SearchableOption = {
 };
 
 type Props = {
+  taskMode?: "pending" | "all";
+  exclude?: Set<string>;
   options: SearchableOption[];
   value?: string | null;
   onChange: (value: string | null) => void;
@@ -29,6 +32,8 @@ type Props = {
 
 export function SearchableSelect({
   options,
+  taskMode,
+  exclude,
   value,
   onChange,
   placeholder = "Elegir…",
@@ -56,19 +61,20 @@ export function SearchableSelect({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const dropdownId = useId();
 
+  const choices = useTaskChoices(isOpen, query, taskMode);
+  const [picked, setPicked] = useState<SearchableOption>();
   const selected = useMemo(() => {
-    return options.find((o) => o.id === value);
-  }, [options, value]);
+    return options.find((o) => o.id === value) ?? (picked?.id === value ? picked : undefined);
+  }, [options, value, picked]);
 
   const filtered = useMemo(() => {
+    if (taskMode) return choices.page.rows.filter((o) => !exclude?.has(o.id));
     const q = query.trim().toLowerCase();
     if (!q) return options;
     return options.filter(
-      (o) =>
-        o.label.toLowerCase().includes(q) ||
-        (o.sublabel && o.sublabel.toLowerCase().includes(q))
+      (o) => o.label.toLowerCase().includes(q) || (o.sublabel && o.sublabel.toLowerCase().includes(q)),
     );
-  }, [options, query]);
+  }, [options, query, taskMode, choices.page.rows, exclude]);
 
   // Compute fixed position with collision detection (opens upwards if near bottom of screen)
   useEffect(() => {
@@ -145,7 +151,26 @@ export function SearchableSelect({
 
   // Keyboard navigation
   function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const buttons = Array.from(
+        popoverRef.current?.querySelectorAll<HTMLButtonElement>("button[role=option]") ?? [],
+      );
+      const index = buttons.findIndex((b) => b === document.activeElement);
+      if (index === 0 && e.key === "ArrowUp") searchInputRef.current?.focus();
+      else
+        buttons[
+          index < 0
+            ? e.key === "ArrowUp"
+              ? buttons.length - 1
+              : 0
+            : (index + (e.key === "ArrowDown" ? 1 : -1)) % buttons.length
+        ]?.focus();
+    }
     if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerRef.current?.focus();
       setIsOpen(false);
     }
   }
@@ -159,7 +184,15 @@ export function SearchableSelect({
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => !disabled && setIsOpen((prev) => !prev)}
+          onClick={() => {
+            if (!disabled) setIsOpen((prev) => !prev);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setIsOpen(true);
+            }
+          }}
           disabled={disabled}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
@@ -184,9 +217,7 @@ export function SearchableSelect({
 
             <div className="min-w-0 flex-1 truncate">
               {selected ? (
-                <span className="font-medium text-foreground truncate block">
-                  {selected.label}
-                </span>
+                <span className="font-medium text-foreground truncate block">{selected.label}</span>
               ) : (
                 <span className="text-muted truncate block">{placeholder}</span>
               )}
@@ -202,127 +233,139 @@ export function SearchableSelect({
         </button>
 
         {/* Dropdown Popover (Portaled to document.body to avoid Backdrop Root nesting) */}
-        {isOpen && coords && typeof document !== "undefined" && createPortal(
-          <div
-            ref={popoverRef}
-            id={dropdownId}
-            role="listbox"
-            onKeyDown={handleKeyDown}
-            style={{
-              position: "fixed",
-              ...(coords.placement === "top"
-                ? { bottom: `${coords.bottom}px` }
-                : { top: `${coords.top}px` }),
-              left: `${coords.left}px`,
-              width: `${coords.width}px`,
-              maxHeight: `${coords.maxHeight}px`,
-              zIndex: 10005,
-            }}
-            className="glass-dropdown p-1.5 animate-in fade-in-0 duration-150 flex flex-col"
-          >
-            {/* Search Input */}
-            <div className="relative px-2.5 py-1.5 border-b border-white/10 mb-1 flex items-center gap-2 rounded-xl bg-white/30 dark:bg-white/[0.04] shrink-0">
-              <Search size={14} className="text-muted shrink-0" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={searchPlaceholder || t.toolbar.searchOptions}
-                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted outline-none"
-                spellCheck={false}
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="p-0.5 rounded-md text-muted hover:text-foreground hover:bg-default/20 transition-colors"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-
-            {/* Options List */}
+        {isOpen &&
+          coords &&
+          typeof document !== "undefined" &&
+          createPortal(
             <div
-              style={{ maxHeight: `${Math.max(coords.maxHeight - 55, 100)}px` }}
-              className="overflow-y-auto overscroll-contain flex flex-col gap-0.5 custom-scrollbar p-0.5"
+              ref={popoverRef}
+              id={dropdownId}
+              role="listbox"
+              onKeyDown={handleKeyDown}
+              style={{
+                position: "fixed",
+                ...(coords.placement === "top"
+                  ? { bottom: `${coords.bottom}px` }
+                  : { top: `${coords.top}px` }),
+                left: `${coords.left}px`,
+                width: `${coords.width}px`,
+                maxHeight: `${coords.maxHeight}px`,
+                zIndex: 10005,
+              }}
+              className="glass-dropdown p-1.5 animate-in fade-in-0 duration-150 flex flex-col"
             >
-              {allowClear && (
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={!value}
-                  onClick={() => {
-                    onChange(null);
-                    setIsOpen(false);
+              {/* Search Input */}
+              <div className="relative px-2.5 py-1.5 border-b border-white/10 mb-1 flex items-center gap-2 rounded-xl bg-white/30 dark:bg-white/[0.04] shrink-0">
+                <Search size={14} className="text-muted shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
                   }}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                    !value
-                      ? "bg-accent/15 text-accent font-semibold"
-                      : "text-muted hover:bg-default/15 hover:text-foreground"
-                  }`}
-                >
-                  <span>{emptyLabel}</span>
-                  {!value && <Check size={14} className="text-accent shrink-0" />}
-                </button>
-              )}
+                  placeholder={searchPlaceholder || t.toolbar.searchOptions}
+                  className="w-full bg-transparent text-xs text-foreground placeholder:text-muted outline-none"
+                  spellCheck={false}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="p-0.5 rounded-md text-muted hover:text-foreground hover:bg-default/20 transition-colors"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
 
-              {filtered.length === 0 ? (
-                <div className="py-4 text-center text-xs text-muted">
-                  {t.toolbar.noResults}
-                </div>
-              ) : (
-                filtered.map((opt) => {
-                  const isSelected = opt.id === value;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => {
-                        onChange(opt.id);
-                        setIsOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                        isSelected
-                          ? "bg-accent/15 text-accent font-semibold"
-                          : "text-foreground hover:bg-default/15"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {opt.color ? (
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0"
-                            style={{ backgroundColor: opt.color }}
-                          />
-                        ) : opt.icon ? (
-                          <span className="shrink-0 text-muted">
-                            <ListIcon icon={opt.icon} size={14} />
-                          </span>
-                        ) : null}
-                        <div className="truncate min-w-0 flex-1">
-                          <span className="truncate block font-medium">{opt.label}</span>
-                          {opt.sublabel && (
-                            <span className="text-[10px] text-muted truncate block">
-                              {opt.sublabel}
+              {/* Options List */}
+              <div
+                style={{ maxHeight: `${Math.max(coords.maxHeight - 55, 100)}px` }}
+                className="overflow-y-auto overscroll-contain flex flex-col gap-0.5 custom-scrollbar p-0.5"
+              >
+                {allowClear && (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={!value}
+                    onClick={() => {
+                      onChange(null);
+                      setIsOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
+                      !value
+                        ? "bg-accent/15 text-accent font-semibold"
+                        : "text-muted hover:bg-default/15 hover:text-foreground"
+                    }`}
+                  >
+                    <span>{emptyLabel}</span>
+                    {!value && <Check size={14} className="text-accent shrink-0" />}
+                  </button>
+                )}
+
+                {taskMode && choices.failed ? (
+                  <button type="button" onClick={choices.retry}>
+                    {t.task.saveFail} ↻
+                  </button>
+                ) : taskMode && choices.loading ? (
+                  <div role="status">…</div>
+                ) : filtered.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-muted">{t.toolbar.noResults}</div>
+                ) : (
+                  filtered.map((opt) => {
+                    const isSelected = opt.id === value;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          setPicked(opt);
+                          triggerRef.current?.focus();
+                          onChange(opt.id);
+                          setIsOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer text-left ${
+                          isSelected
+                            ? "bg-accent/15 text-accent font-semibold"
+                            : "text-foreground hover:bg-default/15"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          {opt.color ? (
+                            <span
+                              className="w-3 h-3 rounded-full shrink-0"
+                              style={{ backgroundColor: opt.color }}
+                            />
+                          ) : opt.icon ? (
+                            <span className="shrink-0 text-muted">
+                              <ListIcon icon={opt.icon} size={14} />
                             </span>
-                          )}
+                          ) : null}
+                          <div className="truncate min-w-0 flex-1">
+                            <span className="truncate block font-medium">{opt.label}</span>
+                            {opt.sublabel && (
+                              <span className="text-[10px] text-muted truncate block">{opt.sublabel}</span>
+                            )}
+                          </div>
                         </div>
-                      </div>
 
-                      {isSelected && (
-                        <Check size={14} className="text-accent shrink-0 ml-1" />
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
+                        {isSelected && <Check size={14} className="text-accent shrink-0 ml-1" />}
+                      </button>
+                    );
+                  })
+                )}
+                {taskMode && choices.page.next && !choices.failed && !choices.loading && (
+                  <button type="button" onClick={choices.more} className="w-full p-2 text-sm text-accent">
+                    {t.all.showMore}
+                  </button>
+                )}
+              </div>
+            </div>,
+            document.body,
+          )}
       </div>
     </div>
   );

@@ -19,4 +19,5 @@ Object.assign(process.env, {
   VAPID_PRIVATE_KEY: "",
   NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3317",
 });
-for (const script of ["test:integration", "build", "test:e2e"]) run("npm", ["run", script]);
+if (process.argv.includes("--measure")) await import("./measure-views.mjs");
+else for (const script of ["test:integration", "build", "test:e2e"]) run("npm", ["run", script]);

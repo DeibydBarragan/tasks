@@ -3,7 +3,6 @@ import { it, vi, expect } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TaskFormModal } from "@/components/task-form-modal";
 import { getTaskReminders } from "@/actions/tasks";
-import { taskOptions } from "@/actions/pages";
 import type { Task } from "@/lib/types";
 import { dictionaries } from "@/lib/i18n/dictionaries";
 vi.mock("@/components/language", () => ({ useLang: () => ({ t: dictionaries.es, lang: "es" }) }));
@@ -21,7 +20,6 @@ vi.mock("@/heroui/react", () => ({
 }));
 it("locks submit until reminders load, offers retry and ignores late drafts", async () => {
   const task = { id: "one", title: "One", checklist: [], priority: 4 } as unknown as Task;
-  vi.mocked(taskOptions).mockResolvedValue([]);
   let finish!: () => void;
   vi.mocked(getTaskReminders)
     .mockImplementationOnce(

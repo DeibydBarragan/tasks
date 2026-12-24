@@ -36,6 +36,17 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     await page.getByRole("button", { name: "Nueva tarea", exact: true }).click();
     const form = page.locator("#task-form");
     await form.locator("input[name=title]").fill("Sample 0 draft");
+    await form.getByText("Ninguna (tarea inicial o independiente)", { exact: true }).click();
+    const selector = page.getByPlaceholder("Buscar tarea anterior…");
+    await expect(page.getByRole("listbox").getByText("Ver más")).toBeVisible();
+    await selector.fill("Sample 497");
+    await expect(page.getByRole("option", { name: "Sample 497" })).toBeVisible();
+    await selector.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: "Sample 497" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(form).toBeVisible();
     await page.getByText("Añadir recordatorio", { exact: true }).click();
     const submit = page.locator("button[form=task-form]");
     await submit.click();

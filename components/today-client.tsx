@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarCheck2, ListTodo, LoaderCircle, Minimize2, Play, Square, Timer } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, ListTodo, LoaderCircle, Play, Square, Timer } from "lucide-react";
 import { toast } from "@heroui/react";
 import { TaskToolbar } from "@/components/task-toolbar";
 import { ListPills } from "@/components/list-pills";
@@ -10,7 +10,7 @@ import { TaskFormModal } from "@/components/task-form-modal";
 import { TaskCard } from "@/components/task-card";
 import {useScopedTasks} from "./use-scoped-tasks"
 import { canMove } from "@/lib/task-filters";
-import { useToday } from "@/components/use-today";
+import { useProfileDay } from "@/components/use-today";
 import { useLang } from "@/components/language";
 import { FadeIn, Stagger, StaggerItem } from "@/components/animated";
 import type { SortOption, Task, TaskList } from "@/lib/types";
@@ -19,6 +19,7 @@ import { moveOverdueTasksToToday, moveTodayTaskToTomorrow, reorderTasks, setToda
 import { longDateLabel } from "@/lib/dates";
 import { GlassModal } from "@/components/glass-modal";
 import { formatElapsed, useFocus } from "@/components/focus-provider";
+import {useContinuation} from "@/features/focus/use-continuation";
 import { startFocus } from "@/actions/focus";
 
 function useTaskMaps(lists: TaskList[], tasks: Task[]) {
@@ -176,19 +177,19 @@ export function TaskListGroup({
 export function TodayClient({
   lists,
   tasks:initial,
-  today: serverToday, zone,
+  today: serverToday,
   userId,
 }: {
   lists: TaskList[];
   tasks: Task[];
-  today: string; zone: string;
+  today: string;
   userId: string;
 }) {
   const { lang, t } = useLang();
   const router = useRouter();
-  const { active: activeFocus, refresh: refreshFocus, setCompactMode, setFocusedTask, stop: stopFocusSession, stopping: stoppingFocus } = useFocus();
+  const { active: activeFocus, refresh: refreshFocus, setFocusExpanded,setProgress, stop: stopFocusSession, stopping: stoppingFocus } = useFocus();
   const activeSessionId = activeFocus?.session.id ?? null;
-  const today = useToday(serverToday,zone);
+  const today = useProfileDay();
  const tasks=useScopedTasks(initial,serverToday,today,{today,context:true});
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
@@ -201,7 +202,7 @@ export function TodayClient({
   const [stepPending, startStep] = useTransition();
   const [actionPending, startAction] = useTransition();
   const [taskPickerOpen, setTaskPickerOpen] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
+  const advance=useContinuation();
   const [focusStarting, setFocusStarting] = useState(false);
   const [nowMs, setNowMs] = useState(0);
   const [optimisticTasks, updateOptimisticTasks] = useOptimistic(tasks, (current, change: { id: string; status?: Task["status"]; itemId?: string; done?: boolean }) => current.map((task) => task.id !== change.id ? task : {
@@ -228,14 +229,6 @@ export function TodayClient({
     };
   }, [activeSessionId]);
 
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) setFocusMode(false);
-    };
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
-  }, []);
-
   async function beginFocusSession(taskId: string) {
     setFocusStarting(true);
     const formData = new FormData();
@@ -259,28 +252,9 @@ export function TodayClient({
   async function enterFocusMode() {
     if (!focusTask || focusStarting) return;
     chooseFocus(focusTask.id);
-    setFocusedTask(focusTask);
-    setFocusMode(true);
-    if (document.fullscreenEnabled && !document.fullscreenElement) {
-      void document.documentElement.requestFullscreen().catch(() => {});
-    }
-    if(activeFocus?.session.task_id===focusTask.id)return;
-    const started = await beginFocusSession(focusTask.id);
-    if (!started) {
-      setFocusMode(false);
-      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-    }
-  }
-
-  async function leaveFocusMode() {
-    setFocusMode(false);
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-    await stopFocusSession();
-  }
-
-  async function minimizeFocusMode() {
-    setFocusMode(false);
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    if(document.fullscreenEnabled&&!document.fullscreenElement)void document.documentElement.requestFullscreen().catch(()=>{});
+    if(activeFocus?.session.task_id===focusTask.id||await beginFocusSession(focusTask.id))setFocusExpanded(true);
+    else if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
   }
 
   function chooseFocus(id: string) {
@@ -298,7 +272,8 @@ export function TodayClient({
     startStep(async () => {
       updateOptimisticTasks({ id: task.id, itemId, done });
       try {
-        const result = await setTodayChecklistItem(task.id, itemId, done);
+        const result = await setTodayChecklistItem(task.id, itemId, done,task.updated_at);
+        if(result.ok&&activeFocus?.session.task_id===task.id)await refreshFocus();
         if (result.error) {
           toast.danger(t.push.saveFail);
           router.refresh();
@@ -314,7 +289,7 @@ export function TodayClient({
     startAction(async () => {
       updateOptimisticTasks({ id, status: "completed" });
       try {
-        const result = await setTodayTaskStatus(id, true);
+        const result = await setTodayTaskStatus(id,true,undefined,tasks.find(t=>t.id===id)?.updated_at??activeFocus?.task?.updated_at);
         if (!result.ok || !result.completedAt) { toast.danger(t.push.saveFail); router.refresh(); }
         else {
           const completedTask = tasks.find((item) => item.id === id) ?? activeFocus?.task;
@@ -323,7 +298,7 @@ export function TodayClient({
             actionProps: {
               children: lang === "es" ? "Deshacer" : "Undo",
               onPress: async () => {
-                await undoCompletion(id, result.completedAt!);
+                await undoCompletion(id, result.completedAt!,result.data.updated_at);
                 toast.close(completionToastId);
               },
               className: "cursor-pointer border border-border bg-background text-foreground hover:bg-muted/10",
@@ -332,20 +307,7 @@ export function TodayClient({
           if (focusId === id) clearFocus();
           const next = completedTask?.next_task_id && tasks.find((item) => item.id === completedTask.next_task_id);
           if (next) toast.success(`${t.task.nextSuggested} ${next.title}`);
-          if (focusMode) {
-            const nextFocusTask = next && next.status==="pending" ? next : focusCandidates.find((item) => item.id !== id && item.status === "pending");
-            if (nextFocusTask) {
-              chooseFocus(nextFocusTask.id);
-              setFocusedTask(nextFocusTask);
-              const started = await beginFocusSession(nextFocusTask.id);
-              if (!started) {
-                setFocusMode(false);
-                if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-              }
-            } else {
-              await leaveFocusMode();
-            }
-          }
+          await advance(id,result.completedAt);
         }
       } catch { toast.danger(t.push.saveFail); }
     });
@@ -360,7 +322,7 @@ export function TodayClient({
     startAction(async () => {
       updateOptimisticTasks({ id: task.id, status: "pending" });
       try {
-        const result = await setTodayTaskStatus(task.id, false, task.completed_at ?? undefined);
+        const result = await setTodayTaskStatus(task.id, false, task.completed_at ?? undefined,task.updated_at);
         if (result.error) { toast.danger(t.push.saveFail); router.refresh(); }
       } catch { toast.danger(t.push.saveFail); }
     });
@@ -377,12 +339,12 @@ export function TodayClient({
     });
   }
 
-  function undoCompletion(id: string, completedAt: string) {
+  function undoCompletion(id: string, completedAt: string,version:string) {
     if (actionPending) return;
     startAction(async () => {
       updateOptimisticTasks({ id, status: "pending" });
       try {
-        const result = await setTodayTaskStatus(id, false, completedAt);
+        const result = await setTodayTaskStatus(id, false, completedAt,version);
         if (result.error) {
           toast.danger(t.push.saveFail);
           router.refresh();
@@ -479,65 +441,14 @@ export function TodayClient({
   const focusTask = activeFocus?.task ? (optimisticTasks.find(t=>t.id===activeFocus.task?.id)??activeFocus.task) : focusCandidates.find((task) => task.id === focusId && task.status !== "completed") ?? focusCandidates.find((task) => task.status !== "completed");
   const dateLabel = longDateLabel(today, lang);
 
-  useEffect(() => {
-    setCompactMode(focusMode);
-    return () => setCompactMode(false);
-  }, [focusMode, setCompactMode]);
-
-  if (focusMode && focusTask) {
-    const checklist = focusTask.checklist ?? [];
-    const completedSteps = checklist.filter((item) => item.done).length;
-    const nextStep = checklist.find((item) => !item.done);
-
-    return (
-      <div className="fixed inset-0 z-[10000] flex min-h-dvh flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 sm:pb-8">
-        <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 border-b border-border pb-4 sm:pb-5">
-          <div className="min-w-0">
-            <p className="text-lg font-semibold text-accent sm:text-xl">{lang === "es" ? "Enfoque" : "Focus"}</p>
-            <div className="mt-2 h-3 w-56 overflow-hidden rounded-full bg-accent/15 sm:w-72" role="progressbar" aria-label={lang === "es" ? "Progreso de hoy" : "Today's progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progressPercent)}>
-              <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} />
-            </div>
-          </div>
-          <button type="button" onClick={() => void minimizeFocusMode()} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-label={lang === "es" ? "Minimizar enfoque" : "Minimize focus"} title={lang === "es" ? "Minimizar enfoque" : "Minimize focus"}>
-            <Minimize2 size={18} />
-          </button>
-        </header>
-
-        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center py-8 sm:py-12">
-          <div className="flex flex-col gap-6 sm:gap-8">
-            <div className="min-w-0">
-              <h1 className="max-w-[20ch] text-[clamp(2rem,5vw,4.5rem)] leading-[1.08] font-semibold tracking-tight text-balance break-words">{focusTask.title}</h1>
-              <div className="mt-6 flex items-center gap-3 text-accent sm:mt-8">
-                <Timer size={28} className="shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(2.25rem,6vw,4rem)] leading-none font-semibold tabular-nums" role="timer" aria-label={lang === "es" ? "Tiempo de enfoque" : "Focus time"}>{activeFocus ? formatElapsed(elapsed) : (focusStarting ? "…" : "00:00")}</span>
-              </div>
-            </div>
-
-            {checklist.length > 0 && <section aria-label={lang === "es" ? "Pasos de la tarea" : "Task steps"} className="border-t border-border pt-5 sm:pt-6">
-              <div className="mb-3 flex items-center justify-between gap-3 text-sm">
-                <h2 className="font-semibold">{lang === "es" ? "Pasos" : "Steps"}</h2>
-                <span className="tabular-nums text-muted">{completedSteps}/{checklist.length}</span>
-              </div>
-              <div className="max-h-[36dvh] space-y-2 overflow-y-auto pr-1 sm:max-h-[32dvh]">
-                {checklist.map((item) => <label key={item.id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-accent/5 px-3 py-2.5 text-base transition-colors hover:bg-accent/10 focus-within:outline-2 focus-within:outline-accent"><input className="h-5 w-5 shrink-0 accent-accent" type="checkbox" checked={item.done} disabled={stepPending || actionPending} onChange={() => changeStep(focusTask, item.id, !item.done)} /><span className={`min-w-0 break-words ${item.done ? "text-muted line-through" : ""}`}>{item.text}</span></label>)}
-              </div>
-            </section>}
-          </div>
-        </main>
-
-        <footer className="mx-auto w-full max-w-3xl border-t border-border bg-background pt-4 sm:pt-5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-            {nextStep && <button type="button" disabled={actionPending || stepPending || focusStarting} onClick={() => changeStep(focusTask, nextStep.id, true)} className="min-h-12 cursor-pointer rounded-xl border border-accent px-5 py-3 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">{lang === "es" ? "Marcar siguiente paso" : "Complete next step"}</button>}
-            <button type="button" disabled={actionPending || stepPending || focusStarting} onClick={() => finishTask(focusTask.id)} className="min-h-12 cursor-pointer rounded-xl bg-accent px-6 py-3 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">{lang === "es" ? "Completar tarea" : "Complete task"}</button>
-          </div>
-        </footer>
-      </div>
-    );
-  }
+  useEffect(()=>{
+    setProgress(progressPercent);
+    return ()=>setProgress(null);
+  },[progressPercent,setProgress]);
 
   return (
-    <div className={focusMode ? "fixed inset-0 z-[10000] flex min-h-dvh flex-col gap-6 overflow-y-auto bg-background px-5 py-6 sm:px-10 sm:py-9" : "flex flex-col gap-5"}>
-      {!focusMode && <FadeIn>
+    <div className="flex flex-col gap-5">
+      {<FadeIn>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-balance">{t.today.title}</h1>
@@ -570,14 +481,14 @@ export function TodayClient({
       </section>
 
       {focusTask ? (
-        <section className={`rounded-3xl border border-accent/30 bg-surface p-5 shadow-sm sm:p-7 ${focusMode ? "flex-1 flex flex-col justify-center" : ""}`}>
+        <section className={`rounded-3xl border border-accent/30 bg-surface p-5 shadow-sm sm:p-7 ${activeFocus?.task ? "flex-1 flex flex-col justify-center" : ""}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm font-semibold text-accent">{lang === "es" ? (focusMode ? "En enfoque" : "Siguiente tarea") : (focusMode ? "Focusing" : "Next task")}</span>
-            <button type="button" onClick={() => focusMode ? void leaveFocusMode() : void enterFocusMode()} disabled={focusStarting} className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border text-foreground transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={lang === "es" ? (focusMode ? "Salir del modo foco" : `Iniciar enfoque: ${focusTask.title}`) : (focusMode ? "Exit focus mode" : `Start focus: ${focusTask.title}`)} title={lang === "es" ? (focusMode ? "Salir del modo foco" : "Iniciar enfoque") : (focusMode ? "Exit focus mode" : "Start focus")}>
-              {focusMode ? <Minimize2 size={18} /> : <Play size={18} fill="currentColor" />}
+            <span className="text-sm font-semibold text-accent">{lang === "es" ? (activeFocus?.task ? "En enfoque" : "Siguiente tarea") : (activeFocus?.task ? "Focusing" : "Next task")}</span>
+            <button type="button" onClick={() => void enterFocusMode()} disabled={focusStarting} className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border text-foreground transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={lang === "es" ? (`Iniciar enfoque: ${focusTask.title}`) : (`Start focus: ${focusTask.title}`)} title={lang === "es" ? ("Iniciar enfoque") : ("Start focus")}>
+              {<Play size={18} fill="currentColor" />}
             </button>
           </div>
-          <h2 className={`mt-6 font-semibold tracking-tight text-balance ${focusMode ? "text-4xl sm:text-6xl" : "text-2xl sm:text-3xl"}`}>{focusTask.title}</h2>
+          <h2 className={`mt-6 font-semibold tracking-tight text-balance ${activeFocus?.task ? "text-4xl sm:text-6xl" : "text-2xl sm:text-3xl"}`}>{focusTask.title}</h2>
           {focusTask.checklist?.length > 0 && <div className="mt-5 space-y-3">
             <p className="text-sm text-muted" aria-live="polite">{focusTask.checklist.filter((item) => item.done).length}/{focusTask.checklist.length} {lang === "es" ? "pasos" : "steps"}</p>
             {focusTask.checklist.map((item) => <label key={item.id} className="flex items-center gap-3 rounded-xl bg-muted/5 px-3 py-2 text-sm"><input className="accent-accent" type="checkbox" checked={item.done} disabled={stepPending || actionPending} onChange={() => changeStep(focusTask, item.id, !item.done)} /><span className={item.done ? "text-muted line-through" : ""}>{item.text}</span></label>)}
@@ -585,16 +496,16 @@ export function TodayClient({
           <div className="mt-6 flex flex-wrap items-center gap-2">
             {focusTask.checklist?.find((item) => !item.done) && <button type="button" disabled={actionPending || stepPending || focusStarting} onClick={() => { const next = focusTask.checklist.find((item) => !item.done); if (next) changeStep(focusTask, next.id, true); }} className="cursor-pointer rounded-xl border border-accent px-4 py-2.5 text-sm font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-50">{lang === "es" ? "Marcar siguiente paso" : "Complete next step"}</button>}
             <button type="button" disabled={actionPending || stepPending || focusStarting} onClick={() => finishTask(focusTask.id)} className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">{lang === "es" ? "Completar tarea" : "Complete task"}</button>
-            {(activeFocus || focusMode) && <div className="ml-auto flex flex-wrap items-center gap-2 rounded-xl bg-accent/10 px-4 py-3 text-base font-semibold tabular-nums text-accent"><Timer size={19} /><span>{activeFocus ? formatElapsed(elapsed) : (focusStarting ? "…" : "00:00")}</span><a href="/enfoque/semana" className="ml-1 text-sm underline">{lang === "es" ? "Ver enfoque" : "View focus"}</a>{!focusMode && <button type="button" aria-label={lang === "es" ? "Terminar sesión de enfoque" : "End focus session"} disabled={stoppingFocus} onClick={() => stopFocusSession()} className="ml-1 rounded-lg p-1.5 hover:bg-accent/10 disabled:opacity-50"><Square size={14} fill="currentColor" /></button>}</div>}
+            {activeFocus && <div className="ml-auto flex flex-wrap items-center gap-2 rounded-xl bg-accent/10 px-4 py-3 text-base font-semibold tabular-nums text-accent"><Timer size={19} /><span>{activeFocus ? formatElapsed(elapsed) : (focusStarting ? "…" : "00:00")}</span><a href="/enfoque/semana" className="ml-1 text-sm underline">{lang === "es" ? "Ver enfoque" : "View focus"}</a>{<button type="button" aria-label={lang === "es" ? "Terminar sesión de enfoque" : "End focus session"} disabled={stoppingFocus} onClick={() => stopFocusSession()} className="ml-1 rounded-lg p-1.5 hover:bg-accent/10 disabled:opacity-50"><Square size={14} fill="currentColor" /></button>}</div>}
           </div>
         </section>
       ) : <section className="rounded-3xl border border-border bg-surface p-8 text-center"><p className="text-lg font-semibold">{lang === "es" ? "No hay tareas pendientes para hoy" : "No pending tasks today"}</p><p className="mt-2 text-sm text-muted">{lang === "es" ? "Puedes revisar la lista completa o crear una tarea nueva." : "Review the full list or create a new task."}</p></section>}
 
-      {!focusMode && overdue.length>0 && <section className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-surface p-4">
+      {overdue.length>0 && <section className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-surface p-4">
         <h2 className="font-semibold text-danger">{t.today.overdue} ({overdue.length})</h2>
         <button type="button" className="rounded-xl border border-border px-4 py-2" onClick={()=>setTaskPickerOpen(true)}>{lang==="es"?"Revisar vencidas":"Review overdue"}</button>
       </section>}
-      {!focusMode && <GlassModal isOpen={taskPickerOpen} onClose={() => setTaskPickerOpen(false)} title={lang === "es" ? "Tareas de hoy" : "Today's tasks"} subtitle={lang === "es" ? "Elige la tarea actual. El botón ▶ inicia el enfoque." : "Choose the current task. The ▶ button starts focus."} icon={<ListTodo size={20} />} maxWidth="4xl">
+      {<GlassModal isOpen={taskPickerOpen} onClose={() => setTaskPickerOpen(false)} title={lang === "es" ? "Tareas de hoy" : "Today's tasks"} subtitle={lang === "es" ? "Elige la tarea actual. El botón ▶ inicia el enfoque." : "Choose the current task. The ▶ button starts focus."} icon={<ListTodo size={20} />} maxWidth="4xl">
         <div className="flex flex-col gap-4">
           <details className="rounded-xl border border-border bg-surface p-3" open>
             <summary className="cursor-pointer text-sm font-semibold">{lang === "es" ? "Filtrar y ordenar" : "Filter and sort"}{(query || listId !== "all" || sort !== "priority") && " •"}</summary>

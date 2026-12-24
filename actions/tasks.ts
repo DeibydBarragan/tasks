@@ -92,7 +92,9 @@ async function change(op: string, args: Record<string, unknown>) {
   if (!user) return failure("auth");
   const { data, error } = await db.rpc("task_change", { op, args });
   if (error || !data) return dbFailure(error);
-  revalidateTasks();revalidatePath("/ajustes");revalidatePath("/enfoque","layout");
+  revalidateTasks();
+  revalidatePath("/ajustes");
+  revalidatePath("/enfoque", "layout");
   return success(data.row as Task | undefined, data.affected);
 }
 function save(fd: FormData, id?: string, link?: { target: string; side: string; targetVersion?: string }) {
@@ -121,6 +123,23 @@ function save(fd: FormData, id?: string, link?: { target: string; side: string; 
 export async function createTask(fd: FormData) {
   return save(fd);
 }
+export async function readCurrentTask(id: string) {
+  const db = await createClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return null;
+  const { data, error } = await db
+    .from("tasks")
+    .select("*")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (error) throw Error("Task unavailable");
+  return data as Task | null;
+}
 export async function updateTask(id: string, fd: FormData) {
   return save(fd, id);
 }
@@ -144,7 +163,12 @@ export async function deleteReminder(id: string, task: string) {
   return change("remove_reminder", { id: task, reminder: id });
 }
 
-export async function setTaskStatus(id: string, completed: boolean, expectedCompletedAt?: string) {
+export async function setTaskStatus(
+  id: string,
+  completed: boolean,
+  expectedCompletedAt?: string,
+  version?: string,
+) {
   const db = await createClient();
   const {
     data: { user },
@@ -152,7 +176,7 @@ export async function setTaskStatus(id: string, completed: boolean, expectedComp
   if (!user) return failure("auth");
   const { data, error } = await db.rpc("task_change", {
     op: "status",
-    args: { id, status: completed ? "completed" : "pending", expected: expectedCompletedAt },
+    args: { id, status: completed ? "completed" : "pending", expected: expectedCompletedAt, version },
   });
   if (error || !data?.row) return dbFailure(error);
   revalidateTasks();
@@ -162,8 +186,13 @@ export async function setTaskStatus(id: string, completed: boolean, expectedComp
     next: completed ? (data.next as { id: string; title: string } | null) : null,
   };
 }
-export async function setTodayTaskStatus(id: string, completed: boolean, expectedCompletedAt?: string) {
-  return setTaskStatus(id, completed, expectedCompletedAt);
+export async function setTodayTaskStatus(
+  id: string,
+  completed: boolean,
+  expectedCompletedAt?: string,
+  version?: string,
+) {
+  return setTaskStatus(id, completed, expectedCompletedAt, version);
 }
 export async function moveTodayTaskToTomorrow(id: string, today: string) {
   if (!z.string().uuid().safeParse(id).success || !/^\d{4}-\d{2}-\d{2}$/.test(today))
@@ -177,7 +206,9 @@ export async function moveTodayTaskToTomorrow(id: string, today: string) {
     .from("tasks")
     .update({ due_date: addDaysISO(today, 1), updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .is("archived_at", null)
     .eq("status", "pending")
     .eq("due_date", today)
     .select("*")
@@ -187,7 +218,7 @@ export async function moveTodayTaskToTomorrow(id: string, today: string) {
   return success(data);
 }
 
-export async function setTodayChecklistItem(id: string, itemId: string, done: boolean) {
+export async function setTodayChecklistItem(id: string, itemId: string, done: boolean, version?: string) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -197,10 +228,13 @@ export async function setTodayChecklistItem(id: string, itemId: string, done: bo
     .from("tasks")
     .select("checklist, updated_at, status")
     .eq("id", id)
-    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .is("archived_at", null)
     .maybeSingle();
   if (readError) return dbFailure(readError);
   if (!task || task.status !== "pending") return failure("saveFail");
+  if (version !== undefined && task.updated_at !== version) return failure("conflict");
   const items = (task.checklist ?? []) as { id: string; text: string; done: boolean }[];
   if (!items.some((item) => item.id === itemId)) return failure("saveFail");
   let update = supabase
@@ -210,7 +244,9 @@ export async function setTodayChecklistItem(id: string, itemId: string, done: bo
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .is("archived_at", null)
     .eq("status", "pending");
   update = task.updated_at ? update.eq("updated_at", task.updated_at) : update.is("updated_at", null);
   const { data, error } = await update.select("*").maybeSingle();
@@ -219,8 +255,8 @@ export async function setTodayChecklistItem(id: string, itemId: string, done: bo
   return success(data);
 }
 
-export async function deleteTask(id: string, version?: string,stopActive=false) {
-  return change("delete", { id, version,stopActive });
+export async function deleteTask(id: string, version?: string, stopActive = false) {
+  return change("delete", { id, version, stopActive });
 }
 export async function clearCompleted() {
   return change("clear", {});
@@ -286,7 +322,9 @@ async function patch(id: string, values: Partial<Task>) {
     .from("tasks")
     .update({ ...values, updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", user.id).is("deleted_at",null).is("archived_at",null)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .is("archived_at", null)
     .select()
     .maybeSingle();
   if (error || !data) return dbFailure(error);
@@ -299,28 +337,50 @@ export async function moveTaskList(id: string, listId: string | null) {
 export async function moveTaskQuadrant(id: string, isUrgent: boolean, isImportant: boolean) {
   return patch(id, { is_urgent: isUrgent, is_important: isImportant });
 }
-type OrderAnchor = Pick<Task,"id"|"updated_at">;
-export async function reorderTasks(source:OrderAnchor,anchor:OrderAnchor,after:boolean,sort:import("@/lib/types").SortOption){
- if(!source?.id||!anchor?.id||source.id===anchor.id||sort==="created_at")return failure("orderConflict");
- const db=await createClient();
- const {data,error}=await db.rpc("move_relative",{
- source_id:source.id,anchor_id:anchor.id,place_after:after,sort_mode:sort,
- source_version:source.updated_at,anchor_version:anchor.updated_at
- });
- if(error||!data)return dbFailure(error);
- revalidateTasks();
- return success(null,data);
+type OrderAnchor = Pick<Task, "id" | "updated_at">;
+export async function reorderTasks(
+  source: OrderAnchor,
+  anchor: OrderAnchor,
+  after: boolean,
+  sort: import("@/lib/types").SortOption,
+) {
+  if (!source?.id || !anchor?.id || source.id === anchor.id || sort === "created_at")
+    return failure("orderConflict");
+  const db = await createClient();
+  const { data, error } = await db.rpc("move_relative", {
+    source_id: source.id,
+    anchor_id: anchor.id,
+    place_after: after,
+    sort_mode: sort,
+    source_version: source.updated_at,
+    anchor_version: anchor.updated_at,
+  });
+  if (error || !data) return dbFailure(error);
+  revalidateTasks();
+  return success(null, data);
 }
 
-export async function restoreTask(id:string,standalone=false){return change("restore",{id,standalone})}
-export async function archiveList(id:string,archive:boolean){return change("archive_list",{id,archive})}
-export async function emptyTrash(confirm:string){return change("empty",{confirm})}
+export async function restoreTask(id: string, standalone = false) {
+  return change("restore", { id, standalone });
+}
+export async function archiveList(id: string, archive: boolean) {
+  return change("archive_list", { id, archive });
+}
+export async function emptyTrash(confirm: string) {
+  return change("empty", { confirm });
+}
 
-export async function recoveryPage(after?:string){
- const db=await createClient()
- const {data:{user}}=await db.auth.getUser()
- if(!user)throw Error("auth")
- const {data,error}=await db.rpc("recovery_page",{after_id:after??null})
- if(error||!data)throw Error("Recovery unavailable")
- return data as {trash:{title:string;id:string;deleted_at:string}[],archives:{name:string;id:string}[],total:number}
+export async function recoveryPage(after?: string) {
+  const db = await createClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) throw Error("auth");
+  const { data, error } = await db.rpc("recovery_page", { after_id: after ?? null });
+  if (error || !data) throw Error("Recovery unavailable");
+  return data as {
+    trash: { title: string; id: string; deleted_at: string }[];
+    archives: { name: string; id: string }[];
+    total: number;
+  };
 }

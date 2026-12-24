@@ -24,7 +24,7 @@ Tras modificar el esquema, aplicar las migraciones en local, ejecutar `npm run d
 
 ## Migración y despliegue
 
-La versión de la fase 1 corresponde a `release/phase-1` y llega hasta la migración 00300. La fase 2 añade 00400 a 00700. El desarrollo de fase 3 incorpora 00800 para ordenar por posición e identificador. La acción de movimiento de esta rama requiere esa migración. Confirmar proyecto, respaldo recuperable y versión antes de aplicar cambios. Probar primero en una copia. Una instalación nueva sigue la secuencia completa de su versión. Una actualización solo ejecuta los archivos pendientes. Revisar el [diagnóstico previo](supabase/preflight.sql) y resolver anomalías con el propietario.
+La versión de la fase 1 corresponde a `release/phase-1` y llega hasta la migración 00300. La fase 2 añade 00400 a 00700. La fase 3 requiere 00800 para ordenar por posición, 00900 para matriz y selectores, y 01000 para continuar el enfoque. Mantener estas tres migraciones fuera de la publicación de la fase 2. Confirmar proyecto, respaldo recuperable y versión antes de aplicar cambios. Probar primero en una copia. Una instalación nueva sigue la secuencia completa de su versión. Una actualización solo ejecuta los archivos pendientes. Revisar el [diagnóstico previo](supabase/preflight.sql) y resolver anomalías con el propietario.
 
 En Vercel separar las variables de vista previa y producción. Verificar el commit en CI, aplicar el esquema compatible y comprobar con una cuenta de prueba antes de promover a producción desde main. Revisar acceso, búsquedas, escritura, enfoque, descarga y permisos. Para el cron de avisos seguir [cron.sql](supabase/cron.sql). Validar entrega real en un dispositivo suscrito y observar un ciclo diario. Ante errores detener el programador afectado y conservar la cola. Con la papelera activa, evitar volver a una aplicación que elimine definitivamente las tareas.
 
@@ -35,3 +35,15 @@ En Ajustes se puede confirmar la zona del dispositivo o indicar otra zona IANA. 
 Descargar el JSON desde Ajustes y guardarlo en un lugar privado. Para restaurar, seleccionar la copia, revisar cantidades y confirmar la importación. Se crean listas separadas con identificadores nuevos. La versión 2 incluye eventos, cadenas, archivo y papelera. La versión 1 permite inferir solo las finalizaciones conservadas. Se omiten las sesiones abiertas, se conservan las preferencias actuales y únicamente se reprograman avisos futuros pendientes. Importar dos veces el mismo archivo en la misma cuenta conserva una sola importación. El lector acepta hasta 32 MiB y el alojamiento puede imponer límites menores.
 
 Ensayar en una cuenta de prueba, volver a exportar y comparar contenidos por título, relaciones, sesiones cerradas y eventos. Probar también la restauración desde la papelera. La retención predeterminada es de 30 días, configurable entre 1 y 365. El vaciado manual requiere confirmación. La purga automática queda desactivada al instalar. Solo tras validar la recuperación y la retención en el destino, programar una ejecución diaria privilegiada de `select public.purge_expired_tasks()` y revisar el número de filas eliminadas. La purga conserva la actividad histórica sin referencia a la tarea.
+
+## Medición local de las vistas
+
+Con Supabase local activo, ejecutar `npm run measure:local`. El script utiliza una cuenta temporal, crea tareas sintéticas, mide las respuestas de PostgREST y elimina la cuenta al terminar. Para repetir solo la matriz usar `npm run measure:local -- --matrix-only`. Cada serie descarta un calentamiento y toma el percentil 95 de 20 ejecuciones. Los bytes corresponden al JSON serializado antes de comprimir. Cada muestra usa una cuenta con tareas pendientes repartidas entre cuatro cuadrantes, sin cadenas.
+
+| Tareas | Carga completa previa, llamadas | Bytes previos | p95 previo | Matriz inicial, llamadas | Bytes matriz | p95 matriz | p95 selector |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 1 | 28.295 | 16,2 ms | 1 | 28.764 | 9,7 ms | 5,7 ms |
+| 500 | 3 | 282.784 | 72 ms | 1 | 45.666 | 15,8 ms | 6,8 ms |
+| 5.000 | 25 | 2.837.036 | 3.339,2 ms | 1 | 45.678 | 63,5 ms | 5,7 ms |
+
+El caso previo reproduce la descarga de todas las tareas en páginas de 200. La nueva consulta calcula los totales completos y entrega las primeras 20 coincidencias por cuadrante más su contexto. El selector obtiene 30 filas y una adicional para detectar si quedan más resultados. Las cifras miden exclusivamente la primera carga de datos en local. El contenido de las tareas, la longitud de las cadenas, la latencia de producción y el renderizado del navegador pueden cambiar el resultado.

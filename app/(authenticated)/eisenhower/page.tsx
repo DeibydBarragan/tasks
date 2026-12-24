@@ -1,15 +1,18 @@
 import { redirect } from "next/navigation";
-import { getTasks, getTaskLists, getUserAndProfile } from "@/lib/queries";
+import { getMatrixPages, getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { EisenhowerMatrix } from "@/components/eisenhower-matrix";
 
 export default async function EisenhowerPage() {
   const { user } = await getUserAndProfile();
   if (!user) redirect("/login");
-  const [lists, tasks] = await Promise.all([getTaskLists(), getTasks()]);
+  const [lists, initial] = await Promise.all([
+    getTaskLists(),
+    getMatrixPages({ sort: "priority", done: false }),
+  ]);
 
   return (
     <>
-      <EisenhowerMatrix lists={lists} tasks={tasks} />
+      <EisenhowerMatrix lists={lists} initial={initial} />
     </>
   );
 }

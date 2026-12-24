@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { addDaysISO } from "@/lib/dates";
 import { localDate, midnight } from "@/lib/time";
 
@@ -28,4 +28,10 @@ export function useToday(serverToday: string, zone: string): string {
   }, [serverToday, zone]);
 
   return today;
+}
+
+export const TodayContext = createContext<string | null>(null);
+export function useProfileDay() {
+  const day = useContext(TodayContext);
+  return day ?? localDate("UTC");
 }

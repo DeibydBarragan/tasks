@@ -7,8 +7,8 @@ import { GlassModal } from "@/components/glass-modal";
 import { SearchableSelect } from "@/components/searchable-select";
 import { useLang } from "@/components/language";
 import type { PriorityLevel, Task, TaskList } from "@/lib/types";
-import { createTask, getTaskReminders, updateTask } from "@/actions/tasks";
-import { taskOptions } from "@/actions/pages";
+import { createTask, getTaskReminders, updateTask, readCurrentTask } from "@/actions/tasks";
+
 import { ListIcon } from "@/components/list-icon";
 
 const PRIORITY_VALUES: PriorityLevel[] = [1, 2, 3, 4];
@@ -80,7 +80,9 @@ function TaskDraft({
   defaultUrgent?: boolean;
   defaultImportant?: boolean;
 }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const [conflict, setConflict] = useState<Task | null>(null);
+  const [snapshot, setSnapshot] = useState<Task>();
   const [isOpen, setIsOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
@@ -104,9 +106,13 @@ function TaskDraft({
   const [attempt, setAttempt] = useState(0);
   const [draftId, setDraftId] = useState("");
   const [version, setVersion] = useState<string>();
-  const [options, setOptions] = useState<Pick<Task, "id" | "title" | "list_id">[]>([]);
   const initialId = initial?.id;
   function open() {
+    resetDraft(initial);
+  }
+  function resetDraft(initial?: Task) {
+    setSnapshot(initial);
+    setConflict(null);
     setDraftId(crypto.randomUUID());
     setPreviousChanged(false);
     setVersion(initial?.updated_at);
@@ -118,7 +124,7 @@ function TaskDraft({
     setItems(initial?.checklist.map((i) => ({ ...i })) ?? []);
     setRems([]);
     setRemsLoaded(false);
-    setOptions([]);
+
     setFailed(false);
     setError(undefined);
     setIsOpen(true);
@@ -126,14 +132,14 @@ function TaskDraft({
   useEffect(() => {
     if (!isOpen) return;
     let current = true;
-    Promise.all([taskOptions(), initialId ? getTaskReminders(initialId) : null])
-      .then(([choices, result]) => {
+    Promise.resolve(initialId ? getTaskReminders(initialId) : null)
+      .then((result) => {
         if (!current) return;
         if (result && !result.ok) {
           setFailed(true);
           return;
         }
-        setOptions(choices);
+
         setRems(
           result?.data.map((r) => ({
             id: r.id,
@@ -164,7 +170,7 @@ function TaskDraft({
 
   const downstreamIds = useMemo(() => {
     if (!initial) return new Set<string>();
-    const set = new Set<string>();
+    const set = new Set<string>([initial.id]);
     const byId = new Map(tasks.map((t) => [t.id, t]));
     let cur = initial.next_task_id;
     while (cur && !set.has(cur)) {
@@ -176,8 +182,8 @@ function TaskDraft({
 
   const previousTaskOptions = useMemo(
     () =>
-      options
-        .filter((t) => t.id !== initial?.id && !downstreamIds.has(t.id))
+      tasks
+        .filter((t) => t.id === previousTaskId)
         .map((t) => {
           const l = lists.find((x) => x.id === t.list_id);
           return {
@@ -188,7 +194,7 @@ function TaskDraft({
             icon: l?.icon,
           };
         }),
-    [options, initial?.id, downstreamIds, lists],
+    [tasks, previousTaskId, lists],
   );
 
   function handle(fd: FormData) {
@@ -217,6 +223,10 @@ function TaskDraft({
         error: "network",
       }));
       if (res?.error) {
+        if (initial && res.error === "conflict") {
+          const latest = await readCurrentTask(initial.id).catch(() => null);
+          setConflict(latest);
+        }
         setError(
           res.error === "conflict"
             ? t.task.editConflict
@@ -281,6 +291,7 @@ function TaskDraft({
         }
       >
         <form
+          key={draftId}
           id="task-form"
           onSubmit={(event) => {
             event.preventDefault();
@@ -288,7 +299,7 @@ function TaskDraft({
           }}
           className="flex flex-col gap-4 pb-1"
         >
-          <TextField fullWidth isRequired name="title" defaultValue={initial?.title ?? ""}>
+          <TextField fullWidth isRequired name="title" defaultValue={snapshot?.title ?? ""}>
             <Label className="text-xs font-semibold">{t.task.title}</Label>
             <Input placeholder={t.task.titlePh} spellCheck={false} className="mt-1 rounded-xl glass-input" />
           </TextField>
@@ -301,7 +312,7 @@ function TaskDraft({
               id="task-desc"
               name="description"
               rows={3}
-              defaultValue={initial?.description ?? ""}
+              defaultValue={snapshot?.description ?? ""}
               placeholder={t.task.descPh}
               spellCheck={false}
               className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground placeholder:text-muted outline-none resize-y"
@@ -469,7 +480,7 @@ function TaskDraft({
                 id="task-date"
                 type="date"
                 name="due_date"
-                defaultValue={initial?.due_date ?? defaultDueDate ?? ""}
+                defaultValue={snapshot?.due_date ?? defaultDueDate ?? ""}
                 className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground outline-none"
               />
             </div>
@@ -481,7 +492,7 @@ function TaskDraft({
                 id="task-time"
                 type="time"
                 name="due_time"
-                defaultValue={initial?.due_time ?? ""}
+                defaultValue={snapshot?.due_time ?? ""}
                 className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground outline-none"
               />
             </div>
@@ -497,7 +508,7 @@ function TaskDraft({
                 max={999}
                 step={0.5}
                 inputMode="decimal"
-                defaultValue={initial?.estimated_hours ?? ""}
+                defaultValue={snapshot?.estimated_hours ?? ""}
                 placeholder="0"
                 className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground outline-none tabular-nums"
               />
@@ -578,6 +589,8 @@ function TaskDraft({
               emptyLabel={t.task.nonePrev}
               searchPlaceholder={t.task.searchPrevTask}
               options={previousTaskOptions}
+              taskMode="pending"
+              exclude={downstreamIds}
               value={previousTaskId}
               onChange={(v) => {
                 setPreviousChanged(true);
@@ -587,7 +600,42 @@ function TaskDraft({
             />
           </div>
 
-          {error && (
+          {conflict && (
+            <section role="alert" className="rounded-xl border border-border p-3 text-sm">
+              <p>
+                {lang === "es" ? "Versión guardada" : "Saved version"} · {conflict.title}
+              </p>
+              <p className="text-muted">
+                {lang === "es"
+                  ? "Recargar descarta tu borrador. Reaplicar conserva tus campos, pasos y avisos para que los revises antes de guardar."
+                  : "Reload discards your draft. Reapply keeps your fields, steps and reminders for review before saving."}
+              </p>
+              <div className="mt-2 flex gap-3">
+                <button
+                  type="button"
+                  className="rounded-xl border border-border p-2"
+                  onClick={() => {
+                    resetDraft(conflict);
+                    setAttempt((n) => n + 1);
+                  }}
+                >
+                  {lang === "es" ? "Recargar tarea" : "Reload task"}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl border border-border p-2"
+                  onClick={() => {
+                    setVersion(conflict.updated_at);
+                    setConflict(null);
+                    setError(undefined);
+                  }}
+                >
+                  {lang === "es" ? "Reaplicar borrador" : "Reapply draft"}
+                </button>
+              </div>
+            </section>
+          )}
+          {error && !conflict && (
             <p aria-live="polite" className="text-xs text-danger">
               {error}
             </p>

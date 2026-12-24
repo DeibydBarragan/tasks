@@ -1,5 +1,8 @@
 import type { Task, SortOption } from "./types";
+export type QuadrantKey = "do" | "schedule" | "delegate" | "eliminate";
+export type MatrixPages = Record<QuadrantKey, TaskPage>;
 export type Filters = {
+  quadrant?: QuadrantKey;
   q?: string;
   sort?: SortOption;
   list?: string;

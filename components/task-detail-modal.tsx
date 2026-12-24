@@ -1,7 +1,8 @@
 "use client";
+import {useProfileDay} from "./use-today";
 import { toast } from "@heroui/react";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button, Spinner } from "@heroui/react";
 import {
   Bell,
@@ -19,17 +20,12 @@ import { GlassModal } from "@/components/glass-modal";
 import { TaskFormModal, TaskListBadge, priorityColor } from "@/components/task-form-modal";
 import { FocusStartModal } from "@/components/focus-start-modal";
 import { ChainPipelineModal } from "@/components/chain-pipeline-modal";
-import { buildTaskChains, findChainForTask } from "@/lib/chains";
+import { useTaskToggle } from "@/features/tasks/use-task-toggle";
+import { chainIndex } from "@/lib/chains";
 import { useLang } from "@/components/language";
 import type { Task, TaskList } from "@/lib/types";
-import {
-  deleteReminder,
-  getTaskReminders,
-  setTodayChecklistItem,
-  setTaskStatus,
-  unchainTask,
-} from "@/actions/tasks";
-import { isOverdueISO, shortDateLabel, toLocalISODate, formatHours } from "@/lib/dates";
+import { deleteReminder, getTaskReminders, unchainTask } from "@/actions/tasks";
+import { isOverdueISO, shortDateLabel, formatHours } from "@/lib/dates";
 
 /** Detalle completo de la tarea: descripción íntegra + checklist interactivo. */
 export function TaskDetailModal({
@@ -54,14 +50,13 @@ export function TaskDetailModal({
   const [showPipeline, setShowPipeline] = useState(false);
   const [unchainConfirm, setUnchainConfirm] = useState(false);
   const [rems, setRems] = useState<{ id: string; remind_at: string; sent: boolean }[]>([]);
-  const [done, setDone] = useState(task.status === "completed");
-  const [pending, startTransition] = useTransition();
+  const { done, pending, toggle } = useTaskToggle(task);
   const [isUnchaining, startUnchainTransition] = useTransition();
   const isOpen = open ?? internalOpen;
-  const today = toLocalISODate();
+  const today = useProfileDay();
   const items = task.checklist ?? [];
   const doneItems = items.filter((it) => it.done).length;
-  const chain = useMemo(() => findChainForTask(buildTaskChains(tasks), task.id), [tasks, task.id]);
+  const chain = chainIndex(tasks).byTask.get(task.id);
 
   const close = onClose ?? (() => setInternalOpen(false));
 
@@ -81,15 +76,7 @@ export function TaskDetailModal({
   }, [isOpen, task.id, task.updated_at, t.task.saveFail]);
 
   function handleToggle() {
-    const prev = done;
-    setDone(!prev);
-    startTransition(async () => {
-      const res = await setTaskStatus(task.id, !prev);
-      if (res?.error) {
-        setDone(prev);
-        toast.danger(t.task.saveFail);
-      }
-    });
+    toggle();
   }
 
   return (
@@ -189,7 +176,7 @@ export function TaskDetailModal({
               </span>
               <div className="flex flex-col gap-1">
                 {items.map((it) => (
-                  <CheckRow key={it.id} taskId={task.id} item={it} done={done} />
+                  <CheckRow key={it.id} task={task} item={it} done={done} />
                 ))}
               </div>
             </div>
@@ -339,37 +326,22 @@ export function TaskDetailModal({
 }
 
 function CheckRow({
-  taskId,
+  task,
   item,
   done: taskDone,
 }: {
-  taskId: string;
+  task: Task;
   item: { id: string; text: string; done: boolean };
   done: boolean;
 }) {
-  const { t } = useLang();
-  const [done, setDone] = useState(item.done);
-  const [pending, startTransition] = useTransition();
-
-  function toggle() {
-    const prev = done;
-    setDone(!prev);
-    startTransition(async () => {
-      const res = await setTodayChecklistItem(taskId, item.id, !prev);
-      if (res?.error) {
-        setDone(prev);
-        toast.danger(t.task.saveFail);
-      }
-    });
-  }
-
+  const { done, pending, toggle } = useTaskToggle(task, item);
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={done}
       aria-label={item.text}
-      onClick={toggle}
+      onClick={() => toggle()}
       disabled={pending || taskDone}
       className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-white/20 dark:hover:bg-white/5 cursor-pointer disabled:cursor-default"
     >

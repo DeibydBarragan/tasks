@@ -1,4 +1,5 @@
 "use client";
+import {useProfileDay} from "./use-today";
 import {toast} from "@heroui/react";
 
 import { memo, useState, useTransition } from "react";
@@ -10,7 +11,7 @@ import { TaskFormModal, priorityColor } from "@/components/task-form-modal";
 import { useLang } from "@/components/language";
 import type { Task, TaskList } from "@/lib/types";
 import { setTaskStatus } from "@/actions/tasks";
-import { shortDateLabel, toLocalISODate, formatHours } from "@/lib/dates";
+import { shortDateLabel, formatHours } from "@/lib/dates";
 
 const TaskDetailModal = dynamic(
   () => import("@/components/task-detail-modal").then((m) => m.TaskDetailModal),
@@ -41,7 +42,7 @@ export const FlowNode = memo(function FlowNode({
   const [done, setDone] = useState(task.status === "completed");
   const [pending, startTransition] = useTransition();
   const [detailOpen, setDetailOpen] = useState(false);
-  const today = toLocalISODate();
+  const today = useProfileDay();
   const color = list?.color ?? priorityColor(task.priority);
 
   function handleToggle() {

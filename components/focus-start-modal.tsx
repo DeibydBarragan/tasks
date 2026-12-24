@@ -1,7 +1,6 @@
 "use client";
-import {useScopedTasks} from "./use-scoped-tasks"
 
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Button, Spinner } from "@heroui/react";
 import { Play, Timer } from "lucide-react";
 import { GlassModal } from "@/components/glass-modal";
@@ -17,7 +16,7 @@ import type { Task, TaskList } from "@/lib/types";
  */
 export function FocusStartModal({
   lists,
-  tasks:provided,
+  tasks: provided,
   defaultTaskId = null,
   trigger,
   triggerLabel,
@@ -31,23 +30,11 @@ export function FocusStartModal({
   expandOnStart?: boolean;
 }) {
   const { t } = useLang();
-  const { refresh, setFocusedTask, setFocusExpanded } = useFocus();
+  const { refresh, setFocusExpanded } = useFocus();
   const [isOpen, setIsOpen] = useState(false);
   const [taskId, setTaskId] = useState<string | null>(defaultTaskId);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
- const tasks=useScopedTasks(provided, "closed",isOpen?"open":"closed",{done:false});
-
-  const options = useMemo(
-    () =>
-      tasks
-        .filter((t) => t.status !== "completed")
-        .map((t) => {
-          const l = lists.find((x) => x.id === t.list_id);
-          return { id: t.id, label: t.title, sublabel: l?.name, color: l?.color, icon: l?.icon };
-        }),
-    [tasks, lists]
-  );
 
   function open() {
     setTaskId(defaultTaskId);
@@ -69,13 +56,7 @@ export function FocusStartModal({
       } else {
         setIsOpen(false);
         await refresh();
-        if (expandOnStart && taskId) {
-          const selectedTask = tasks.find((task) => task.id === taskId) ?? null;
-          if (selectedTask) {
-            setFocusedTask(selectedTask);
-            setFocusExpanded(true);
-          }
-        }
+        if (expandOnStart) setFocusExpanded(true);
       }
     });
   }
@@ -96,12 +77,7 @@ export function FocusStartModal({
           {trigger}
         </span>
       ) : (
-        <Button
-          variant="primary"
-          size="sm"
-          onPress={open}
-          className="rounded-xl font-semibold shadow-xs"
-        >
+        <Button variant="primary" size="sm" onPress={open} className="rounded-xl font-semibold shadow-xs">
           <Play size={15} className="mr-1" />
           {triggerLabel ?? t.focus.start}
         </Button>
@@ -149,7 +125,14 @@ export function FocusStartModal({
             placeholder={t.focus.noTask}
             emptyLabel={t.focus.noTask}
             searchPlaceholder={t.task.searchTask}
-            options={options}
+            taskMode="pending"
+            options={(provided ?? [])
+              .filter((t) => t.id === taskId)
+              .map((t) => ({
+                id: t.id,
+                label: t.title,
+                sublabel: lists.find((l) => l.id === t.list_id)?.name,
+              }))}
             value={taskId}
             onChange={setTaskId}
             allowClear={true}

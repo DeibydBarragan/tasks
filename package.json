@@ -15,6 +15,7 @@
     "test:upgrade": "node scripts/test-upgrade.mjs",
     "db:types": "node scripts/database-types.mjs",
     "db:local": "npx --yes supabase@3.8.0 start -x studio,inbucket,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta",
+    "measure:local": "node scripts/verify-local.mjs --measure",
     "verify:local": "node scripts/verify-local.mjs"
   },
   "dependencies": {

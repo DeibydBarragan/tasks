@@ -1,4 +1,5 @@
 "use server";
+import { getSessionUser } from "@/lib/queries";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -157,21 +158,19 @@ export async function deleteSession(id: string) {
 }
 
 export async function getFocusRange(fromISO: string, toISO: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, supabase } = await getSessionUser();
   if (!user) return [];
-  const from=new Date(fromISO).toISOString(),to=new Date(toISO).toISOString()
-  if(from>=to)throw Error("Invalid period")
+  const from = new Date(fromISO).toISOString(),
+    to = new Date(toISO).toISOString();
+  if (from >= to) throw Error("Invalid period");
   const rows: unknown[] = [];
   for (;;) {
     const { data, error, count } = await supabase
       .from("focus_sessions")
       .select("*, tasks(title), task_lists(name, color)", { count: "exact" })
       .eq("user_id", user.id)
-      .or("ended_at.is.null,ended_at.gt."+from)
-      .lt("started_at",to)
+      .or("ended_at.is.null,ended_at.gt." + from)
+      .lt("started_at", to)
       .order("started_at")
       .order("id")
       .range(rows.length, rows.length + 199);
@@ -180,4 +179,18 @@ export async function getFocusRange(fromISO: string, toISO: string) {
     if (rows.length >= count) return rows;
     if (!data.length) throw Error("Incomplete range");
   }
+}
+
+export async function advanceFocus(finished: string, completed: string, sessionId: string, revision: number) {
+  const { supabase, user } = await getSessionUser();
+  if (!user) return "stopFailed";
+  const { data, error } = await supabase.rpc("advance_focus", {
+    finished,
+    completed,
+    session_id: sessionId,
+    session_version: revision,
+  });
+  if (error || !data) return "stopFailed";
+  revalidateFocus();
+  return data as string;
 }

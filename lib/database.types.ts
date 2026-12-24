@@ -443,6 +443,10 @@ export type Database = {
     };
     Functions: {
       activity_days: { Args: Record<PropertyKey, never>; Returns: Json };
+      advance_focus: {
+        Args: { completed: string; finished: string; session_id: string; session_version: number };
+        Returns: string;
+      };
       claim_notifications: { Args: { batch?: number }; Returns: Json };
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       finish_notification: { Args: { job: string; outcome: string; ticket: string }; Returns: boolean };
@@ -450,6 +454,7 @@ export type Database = {
         Args: { expected?: string; op: string; task?: string; version?: number };
         Returns: Json;
       };
+      matrix_pages: { Args: { filters: Json }; Returns: Json };
       move_relative: {
         Args: {
           anchor_id: string;
@@ -469,6 +474,16 @@ export type Database = {
       recovery_page: { Args: { after_id?: string }; Returns: Json };
       restore_backup: { Args: { payload: Json }; Returns: Json };
       task_change: { Args: { args: Json; op: string }; Returns: Json };
+      task_choices: {
+        Args: { after_id?: string; include_done: boolean; term: string };
+        Returns: {
+          color: string;
+          icon: string;
+          id: string;
+          label: string;
+          sublabel: string;
+        }[];
+      };
       task_page: { Args: { cursor_key?: Json; filters: Json; page_size?: number }; Returns: Json };
     };
     Enums: {

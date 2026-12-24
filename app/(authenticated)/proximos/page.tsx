@@ -16,7 +16,7 @@ export default async function ProximosPage() {
 
   return (
     <>
-      <UpcomingClient lists={lists} tasks={tasks} today={today} zone={zone} />
+      <UpcomingClient lists={lists} tasks={tasks} today={today} />
     </>
   );
 }

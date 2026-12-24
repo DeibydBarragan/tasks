@@ -12,7 +12,7 @@ export default async function HoyPage() {
 
   return (
     <>
-      <TodayClient lists={lists} tasks={tasks} today={today} zone={zone} userId={user.id} />
+      <TodayClient lists={lists} tasks={tasks} today={today} userId={user.id} />
     </>
   );
 }

@@ -1,6 +1,5 @@
 "use client";
-import {localTime,localDate,minutesInDay} from "@/lib/time"
-import {useScopedTasks} from "./use-scoped-tasks"
+import { localTime, localDate, minutesInDay } from "@/lib/time";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button, Input, Label, Spinner, TextField } from "@heroui/react";
@@ -13,14 +12,15 @@ import type { TaskList } from "@/lib/types";
 
 /** Crea una sesión manual: tarea + fecha + inicio/fin (ISO calculado en cliente). */
 export function FocusManualModal({
-  lists,zone,
+  zone,
   defaultDate,
   defaultStart,
   defaultEnd,
   forcePreset,
   onDone,
 }: {
-  lists: TaskList[];zone:string;
+  lists: TaskList[];
+  zone: string;
 
   defaultDate?: string;
   defaultStart?: string;
@@ -30,7 +30,11 @@ export function FocusManualModal({
 }) {
   const { t } = useLang();
   const now = useMemo(() => new Date(), []);
-  const minutes=minutesInDay(+now,zone);const init={date:localDate(zone,+now),time:String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")};
+  const minutes = minutesInDay(+now, zone);
+  const init = {
+    date: localDate(zone, +now),
+    time: String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0"),
+  };
   const [isOpen, setIsOpen] = useState(false);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [date, setDate] = useState(defaultDate ?? init.date);
@@ -38,7 +42,6 @@ export function FocusManualModal({
   const [end, setEnd] = useState(defaultEnd ?? init.time);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
- const tasks=useScopedTasks(undefined, "closed",isOpen?"open":"closed",{done:true});
 
   // Apertura externa con preset (clic en un hueco de la semana).
   useEffect(() => {
@@ -53,15 +56,6 @@ export function FocusManualModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forcePreset?.n]);
 
-  const options = useMemo(
-    () =>
-      tasks.map((t) => {
-        const l = lists.find((x) => x.id === t.list_id);
-        return { id: t.id, label: t.title, sublabel: l?.name, color: l?.color, icon: l?.icon };
-      }),
-    [tasks, lists]
-  );
-
   function open(preset?: { date?: string; start?: string; end?: string }) {
     if (preset?.date) setDate(preset.date);
     if (preset?.start) setStart(preset.start);
@@ -75,7 +69,14 @@ export function FocusManualModal({
       setError(t.focus.saveFail);
       return;
     }
-    let started,ended;try{started=new Date(localTime(date,start,zone));ended=new Date(localTime(date,end,zone))}catch{setError(t.focus.saveFail);return}
+    let started, ended;
+    try {
+      started = new Date(localTime(date, start, zone));
+      ended = new Date(localTime(date, end, zone));
+    } catch {
+      setError(t.focus.saveFail);
+      return;
+    }
     if (!(ended.getTime() > started.getTime())) {
       setError(t.focus.saveFail);
       return;
@@ -142,7 +143,8 @@ export function FocusManualModal({
             placeholder={t.focus.noTask}
             emptyLabel={t.focus.noTask}
             searchPlaceholder={t.task.searchTask}
-            options={options}
+            options={[]}
+            taskMode="all"
             value={taskId}
             onChange={setTaskId}
             allowClear={true}
@@ -186,4 +188,3 @@ export function FocusManualModal({
     </>
   );
 }
-

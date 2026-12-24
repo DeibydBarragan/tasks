@@ -9,7 +9,7 @@ import { TaskListGroup } from "@/components/today-client";
 import { TaskKanban } from "@/components/task-kanban";
 import { TaskChainTrack } from "@/components/task-chain-track";
 import { useScopedTasks } from "./use-scoped-tasks";
-import { useToday } from "@/components/use-today";
+import { useProfileDay } from "@/components/use-today";
 import { ListPills } from "@/components/list-pills";
 import { ViewSwitch } from "@/components/view-switch";
 import { useViewMode } from "@/components/use-view-mode";
@@ -24,15 +24,13 @@ export function UpcomingClient({
   lists,
   tasks: initial,
   today: serverToday,
-  zone,
 }: {
   lists: TaskList[];
   tasks: Task[];
   today: string;
-  zone: string;
 }) {
   const { lang, t } = useLang();
-  const today = useToday(serverToday, zone);
+  const today = useProfileDay();
   const tasks = useScopedTasks(initial, serverToday, today, {
     from: addDaysISO(today, 1),
     to: addDaysISO(today, 7),
