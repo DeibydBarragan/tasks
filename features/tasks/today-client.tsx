@@ -9,7 +9,8 @@ import { ListPills } from "@/features/lists/list-pills";
 import { TaskFormModal } from "@/features/tasks/task-form-modal";
 import { TaskListGroup } from "@/features/tasks/task-list-group";
 import { useScopedTasks } from "@/features/tasks/use-scoped-tasks";
-import { useProfileDay } from "@/components/use-today";
+import { todaySection, taskDays } from "@/lib/schedule";
+import { useProfileClock, useProfileDay } from "@/components/use-today";
 import { useLang } from "@/components/language";
 import { FadeIn } from "@/components/ui/animated";
 import type { SortOption, Task, TaskList } from "@/lib/types";
@@ -45,6 +46,7 @@ export function TodayClient({
     stopping: stoppingFocus,
   } = useFocus();
   const today = useProfileDay();
+  const clock = useProfileClock();
   const tasks = useScopedTasks(initial, serverToday, today, { today, context: true });
   const [query, setQuery] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
@@ -167,7 +169,9 @@ export function TodayClient({
     if (actionPending || stepPending) return;
     startAction(async () => {
       try {
-        const result = await moveTodayTaskToTomorrow(id, today);
+        const task = optimisticTasks.find((t) => t.id === id);
+        if (!task) return;
+        const result = await moveTodayTaskToTomorrow(id, today, task.updated_at);
         if (result.error) {
           toast.danger(t.push.saveFail);
           router.refresh();
@@ -205,22 +209,29 @@ export function TodayClient({
   const overdueAll = useMemo(
     () =>
       applyTaskFilters(
-        optimisticTasks.filter((t) => t.due_date && t.due_date < today && t.status !== "completed"),
+        optimisticTasks.filter((t) => todaySection(t, today, clock) === "overdue"),
         { query, showCompleted: true, sort, lang },
       ),
-    [optimisticTasks, today, query, sort, lang],
+    [optimisticTasks, today, clock, query, sort, lang],
   );
 
   const todayAll = useMemo(
     () =>
       applyTaskFilters(
-        optimisticTasks.filter((t) => t.due_date === today),
+        optimisticTasks.filter((t) => todaySection(t, today, clock) === "today"),
         { query, showCompleted: true, sort, lang },
       ),
-    [optimisticTasks, today, query, sort, lang],
+    [optimisticTasks, today, clock, query, sort, lang],
   );
 
-  const pillScope = useMemo(() => [...overdueAll, ...todayAll], [overdueAll, todayAll]);
+  const missedAll = applyTaskFilters(
+    optimisticTasks.filter((t) => todaySection(t, today, clock) === "latePlan"),
+    { query, showCompleted: false, sort, lang },
+  );
+  const missed = missedAll.filter(
+    (t) => listId === "all" || t.list_id === listId || (listId === "none" && !t.list_id),
+  );
+  const pillScope = [...overdueAll, ...todayAll, ...missedAll];
 
   const overdue = useMemo(
     () =>
@@ -246,7 +257,7 @@ export function TodayClient({
       (listId === "all" || task.list_id === listId || (listId === "none" && !task.list_id)),
   );
   const scheduled = useMemo(
-    () => optimisticTasks.filter((task) => task.due_date === today),
+    () => optimisticTasks.filter((task) => taskDays(task).includes(today)),
     [optimisticTasks, today],
   );
   const progressTasks = useMemo(() => sortTasks(scheduled, sort), [scheduled, sort]);
@@ -257,7 +268,7 @@ export function TodayClient({
     lang,
   });
   const totalPendingToday = optimisticTasks.filter(
-    (task) => task.status !== "completed" && task.due_date && task.due_date <= today,
+    (task) => task.status !== "completed" && todaySection(task, today, clock),
   ).length;
   const { completedCount, taskProgress, progressPercent } = dailyProgress(progressTasks);
 
@@ -293,7 +304,7 @@ export function TodayClient({
                 <ListTodo size={16} />
                 {t.interaction.viewAll.replace("{n}", String(totalPendingToday))}
               </button>
-              <TaskFormModal lists={lists} tasks={tasks} defaultDueDate={today} />
+              <TaskFormModal lists={lists} tasks={tasks} defaultScheduledDate={today} />
             </div>
           </div>
         </FadeIn>
@@ -538,6 +549,20 @@ export function TodayClient({
                 </details>
               )}
 
+              {missed.length > 0 && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-sm font-semibold">
+                    {t.task.latePlan} ({missed.length})
+                  </h2>
+                  <TaskListGroup
+                    tasks={missed}
+                    lists={lists}
+                    allTasks={tasks}
+                    sortable={{ sort }}
+                    hideFocusAction
+                  />
+                </section>
+              )}
               <section className="flex flex-col gap-2.5">
                 <h2 className="text-sm font-semibold text-foreground">
                   {t.today.ofToday} ({pendingToday} {pendingToday === 1 ? t.today.pending : t.today.pendingPl}

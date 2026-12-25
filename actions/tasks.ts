@@ -44,6 +44,8 @@ function save(fd: FormData, id?: string, link?: { target: string; side: string; 
     task: {
       ...task,
       list_id: normEmpty(task.list_id),
+      scheduled_date: normEmpty(task.scheduled_date),
+      scheduled_time: normEmpty(task.scheduled_time),
       due_date: normEmpty(task.due_date),
       due_time: normEmpty(task.due_time),
       checklist: checklist ?? [],
@@ -89,7 +91,9 @@ export async function getTaskReminders(taskId: string) {
   if (!user) return failure("auth");
   const { data, error } = await db.rpc("read_reminders", { task: taskId });
   if (error || !data) return dbFailure(error);
-  return success(data as { id: string; remind_at: string; sent: boolean }[]);
+  return success(
+    data as { id: string; remind_at: string; anchor: string; minutes_before: number | null; sent: boolean }[],
+  );
 }
 export async function deleteReminder(id: string, task: string) {
   return change("remove_reminder", { id: task, reminder: id });
@@ -126,7 +130,7 @@ export async function setTodayTaskStatus(
 ) {
   return setTaskStatus(id, completed, expectedCompletedAt, version);
 }
-export async function moveTodayTaskToTomorrow(id: string, today: string) {
+export async function moveTodayTaskToTomorrow(id: string, today: string, version: string) {
   if (!z.string().uuid().safeParse(id).success || !/^\d{4}-\d{2}-\d{2}$/.test(today))
     return failure("saveFail");
   const supabase = await createClient();
@@ -136,13 +140,18 @@ export async function moveTodayTaskToTomorrow(id: string, today: string) {
   if (!user) return failure("auth");
   const { data, error } = await supabase
     .from("tasks")
-    .update({ due_date: addDaysISO(today, 1), updated_at: new Date().toISOString() })
+    .update({
+      scheduled_date: addDaysISO(today, 1),
+      schedule_source: "manual",
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", id)
     .eq("user_id", user.id)
     .is("deleted_at", null)
     .is("archived_at", null)
     .eq("status", "pending")
-    .eq("due_date", today)
+    .eq("updated_at", version)
+    .or(`scheduled_date.eq.${today},due_date.eq.${today}`)
     .select("*")
     .maybeSingle();
   if (error || !data) return error ? dbFailure(error) : failure("conflict");

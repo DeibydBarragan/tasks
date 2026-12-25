@@ -1,4 +1,5 @@
 "use client";
+import { afterDeadline } from "@/lib/schedule";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button, Input, Label, Spinner, TextField } from "@heroui/react";
@@ -27,7 +28,7 @@ function TaskDraft({
   triggerLabel,
   trigger,
   defaultListId,
-  defaultDueDate,
+  defaultScheduledDate,
   defaultUrgent,
   defaultImportant,
 }: {
@@ -38,12 +39,13 @@ function TaskDraft({
   triggerLabel?: string;
   trigger?: React.ReactNode;
   defaultListId?: string | null;
-  defaultDueDate?: string | null;
+  defaultScheduledDate?: string | null;
   defaultUrgent?: boolean;
   defaultImportant?: boolean;
 }) {
   const { t } = useLang();
   const [conflict, setConflict] = useState<Task | null>(null);
+  const [warning, setWarning] = useState(false);
   const [snapshot, setSnapshot] = useState<Task>();
   const [isOpen, setIsOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -61,7 +63,9 @@ function TaskDraft({
   const [items, setItems] = useState<{ id: string; text: string; done: boolean }[]>(
     (initial?.checklist ?? []).map((c) => ({ ...c })),
   );
-  const [rems, setRems] = useState<{ id: string; at: string; sent?: boolean; original?: string }[]>([]);
+  const [rems, setRems] = useState<
+    { id: string; at: string; anchor: string; minutes: number; sent?: boolean; original?: string }[]
+  >([]);
   const [remsLoaded, setRemsLoaded] = useState(false);
 
   const [failed, setFailed] = useState(false);
@@ -74,6 +78,7 @@ function TaskDraft({
   }
   function resetDraft(initial?: Task) {
     setSnapshot(initial);
+    setWarning(!!initial && afterDeadline(initial));
     setConflict(null);
     setDraftId(crypto.randomUUID());
     setPreviousChanged(false);
@@ -107,6 +112,8 @@ function TaskDraft({
             id: r.id,
             at: toLocalInputValue(r.remind_at),
             original: r.remind_at,
+            anchor: r.anchor,
+            minutes: r.minutes_before ?? 15,
             sent: r.sent,
           })) ?? [],
         );
@@ -174,6 +181,8 @@ function TaskDraft({
       JSON.stringify(
         rems.map((r) => ({
           id: r.original ? r.id : null,
+          anchor: r.sent ? "absolute" : r.anchor,
+          minutes_before: r.sent || r.anchor === "absolute" ? null : r.minutes,
           at: r.original && toLocalInputValue(r.original) === r.at ? r.original : toISOWithOffset(r.at),
         })),
       ),
@@ -250,6 +259,22 @@ function TaskDraft({
         <form
           key={draftId}
           id="task-form"
+          onChange={(event) => {
+            if (
+              !(event.target instanceof HTMLInputElement) ||
+              !/^(due|scheduled)_(date|time)$/.test(event.target.name)
+            )
+              return;
+            const data = new FormData(event.currentTarget);
+            setWarning(
+              afterDeadline({
+                scheduled_date: String(data.get("scheduled_date")),
+                scheduled_time: String(data.get("scheduled_time")),
+                due_date: String(data.get("due_date")),
+                due_time: String(data.get("due_time")),
+              }),
+            );
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             handle(new FormData(event.currentTarget));
@@ -355,16 +380,55 @@ function TaskDraft({
             {rems.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 {rems.map((r) => (
-                  <div key={r.id} className="flex items-center gap-2">
-                    <input
-                      type="datetime-local"
-                      value={r.at}
+                  <div key={r.id} className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={t.task.remindersTitle}
+                      value={r.anchor}
                       disabled={r.sent}
+                      className="rounded-lg glass-input p-2 text-sm"
                       onChange={(e) =>
-                        setRems((prev) => prev.map((p) => (p.id === r.id ? { ...p, at: e.target.value } : p)))
+                        setRems((prev) =>
+                          prev.map((p) => (p.id === r.id ? { ...p, anchor: e.target.value } : p)),
+                        )
                       }
-                      className="min-w-0 flex-1 rounded-lg glass-input px-2.5 py-1.5 text-sm text-foreground outline-none tabular-nums disabled:opacity-60"
-                    />
+                    >
+                      <option value="absolute">{t.task.fixedReminder}</option>
+                      <option value="schedule">{t.task.scheduledDate}</option>
+                      <option value="deadline">{t.task.dueDate}</option>
+                    </select>
+                    {r.anchor !== "absolute" && !r.sent ? (
+                      <label className="text-xs">
+                        <input
+                          type="number"
+                          className="glass-input rounded-lg p-2 w-20"
+                          min="0"
+                          max="525600"
+                          required
+                          value={r.minutes}
+                          onChange={(e) =>
+                            setRems((prev) =>
+                              prev.map((p) =>
+                                p.id === r.id ? { ...p, minutes: Number(e.target.value) } : p,
+                              ),
+                            )
+                          }
+                        />{" "}
+                        {t.task.minutesBefore} ·{" "}
+                        {r.anchor === "schedule" ? t.task.planDefault : t.task.dueDefault}
+                      </label>
+                    ) : (
+                      <input
+                        type="datetime-local"
+                        value={r.at}
+                        disabled={r.sent}
+                        onChange={(e) =>
+                          setRems((prev) =>
+                            prev.map((p) => (p.id === r.id ? { ...p, at: e.target.value } : p)),
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-lg glass-input px-2.5 py-1.5 text-sm text-foreground outline-none tabular-nums disabled:opacity-60"
+                      />
+                    )}
                     <button
                       type="button"
                       aria-label={t.del.confirm}
@@ -404,7 +468,12 @@ function TaskDraft({
                   const min = String(d.getMinutes()).padStart(2, "0");
                   setRems((prev) => [
                     ...prev,
-                    { id: `nr_${Date.now()}_${prev.length}`, at: `${y}-${m}-${day}T${h}:${min}` },
+                    {
+                      id: `nr_${Date.now()}_${prev.length}`,
+                      anchor: "absolute",
+                      minutes: 15,
+                      at: `${y}-${m}-${day}T${h}:${min}`,
+                    },
                   ]);
                 }}
                 className="self-start rounded-xl glass-btn px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground transition-colors cursor-pointer"
@@ -428,7 +497,36 @@ function TaskDraft({
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {warning && (
+            <p role="status" className="text-sm text-danger">
+              {t.task.afterDeadline}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="plan-date" className="text-xs font-semibold">
+                {t.task.scheduledDate}
+              </label>
+              <input
+                id="plan-date"
+                type="date"
+                name="scheduled_date"
+                defaultValue={snapshot?.scheduled_date ?? defaultScheduledDate ?? ""}
+                className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground outline-none"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="plan-time" className="text-xs font-semibold">
+                {t.task.scheduledTime}
+              </label>
+              <input
+                id="plan-time"
+                type="time"
+                name="scheduled_time"
+                defaultValue={snapshot?.scheduled_time ?? ""}
+                className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground outline-none"
+              />
+            </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="task-date" className="text-xs font-semibold">
                 {t.task.dueDate}
@@ -437,7 +535,7 @@ function TaskDraft({
                 id="task-date"
                 type="date"
                 name="due_date"
-                defaultValue={snapshot?.due_date ?? defaultDueDate ?? ""}
+                defaultValue={snapshot?.due_date ?? ""}
                 className="mt-1 w-full rounded-xl glass-input px-3 py-2 text-sm text-foreground outline-none"
               />
             </div>

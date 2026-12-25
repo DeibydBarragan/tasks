@@ -63,7 +63,27 @@ try {
   query(
     "update focus_sessions set ended_at=started_at,duration_seconds=0 where id=(select id from focus_sessions limit 1)",
   );
-  for (const migration of migrations) query(migration);
+  for (const migration of migrations) {
+    if (migration.includes("add column scheduled_date date")) {
+      query(
+        "insert into tasks(user_id,title,due_date,due_time) select id,'dated','2026-12-24','09:20' from auth.users",
+      );
+      query(migration);
+      assert.equal(
+        query(
+          "select count(*) from tasks where title='dated' and scheduled_date=due_date and scheduled_time=due_time and due_date='2026-12-24' and due_time='09:20' and schedule_source='legacy_due'",
+        ),
+        "1",
+      );
+      assert.equal(
+        query(
+          "select count(*) from tasks where title='preserved' and scheduled_date is null and scheduled_time is null and schedule_source is null",
+        ),
+        "1",
+      );
+      query("delete from tasks where title='dated'");
+    } else query(migration);
+  }
   assert.equal(query("select title from tasks"), "preserved");
   assert.equal(query("select count(*) from focus_sessions"), "2");
   assert.throws(
@@ -95,7 +115,7 @@ try {
   query("update tasks set deleted_at=now()-interval '31 days'");
   assert.equal(query("select public.purge_expired_tasks()"), "1");
   assert.equal(query("select public.purge_expired_tasks()"), "0");
-  assert.equal(query("select count(*) from task_events where task_id is null"), "2");
+  assert.equal(query("select count(*) from task_events where task_id is null"), "3");
   console.log("Legacy upgrade, preflight and constraints passed");
 } finally {
   docker(["stop", "-t", "1", container]);

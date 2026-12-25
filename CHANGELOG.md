@@ -1,5 +1,11 @@
 # Cambios de Tasks
 
+## Fase 4 · En desarrollo local
+
+- Las tareas tienen plan y vencimiento independientes. Hoy separa planes atrasados y plazos vencidos. Próximos y Calendario muestran ambos hitos y cuentan una sola vez cada tarea en una misma fecha.
+- Los recordatorios pueden tener una fecha fija o anticiparse al plan o al plazo. La exportación y restauración conservan esa elección.
+- La vista semanal de enfoque muestra el tiempo del periodo, el acumulado por tarea y la diferencia frente a la estimación.
+
 ## Fase 3 · Verificada localmente el 24 de diciembre de 2026
 
 - El temporizador sigue activo entre rutas, comparte controles con Hoy y respeta la sesión libre. Al terminar una tarea puede avanzar a la siguiente pendiente de la cadena.

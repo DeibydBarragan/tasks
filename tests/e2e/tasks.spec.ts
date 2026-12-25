@@ -36,6 +36,11 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     await page.getByRole("button", { name: "Nueva tarea", exact: true }).click();
     const form = page.locator("#task-form");
     await form.locator("input[name=title]").fill("Sample 0 draft");
+    await form.locator("[name=scheduled_date]").fill("2035-04-03");
+    await form.locator("[name=due_date]").fill("2035-04-02");
+    await expect(form.getByText("El plan es posterior al vencimiento.")).toBeVisible();
+    await form.locator("[name=scheduled_date]").fill("2035-04-01");
+    await expect(form.getByText("El plan es posterior al vencimiento.")).toHaveCount(0);
     await form.getByText("Ninguna (tarea inicial o independiente)", { exact: true }).click();
     const selector = page.getByPlaceholder("Buscar tarea anterior…");
     await expect(page.getByRole("listbox").getByText("Ver más")).toBeVisible();
@@ -62,6 +67,8 @@ test("auth, search, pagination, reminders, save, cancel and export", async ({ pa
     await expect(form).toHaveCount(0);
     const edit = page.locator('[title="Editar Sample 0 draft"]');
     await edit.click();
+    await expect(form.locator("[name=scheduled_date]")).toHaveValue("2035-04-01");
+    await expect(form.locator("[name=due_date]")).toHaveValue("2035-04-02");
     const date = form.locator("input[type=datetime-local]");
     await expect(date).toHaveCount(1);
     await date.locator("..").locator("button").click();

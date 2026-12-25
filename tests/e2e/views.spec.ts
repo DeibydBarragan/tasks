@@ -79,7 +79,22 @@ test("same focus total across views, profile refresh and complete calendar weeks
   try {
     const today = new Date().toISOString().slice(0, 10);
     await user.db.from("profiles").update({ time_zone: "UTC" }).eq("id", user.id);
+    const task = await user.db
+      .from("tasks")
+      .insert({ user_id: user.id, title: "Informe semanal", estimated_hours: 2 })
+      .select("id")
+      .single();
+    expect(task.error).toBeNull();
+    const earlier = await user.db.from("focus_sessions").insert({
+      user_id: user.id,
+      task_id: task.data!.id,
+      started_at: "2020-01-01T01:00:00Z",
+      ended_at: "2020-01-01T01:30:00Z",
+      duration_seconds: 1800,
+    });
+    expect(earlier.error).toBeNull();
     const { error } = await user.db.from("focus_sessions").insert({
+      task_id: task.data!.id,
       user_id: user.id,
       started_at: today + "T01:00:00Z",
       ended_at: today + "T03:00:00Z",
@@ -90,6 +105,12 @@ test("same focus total across views, profile refresh and complete calendar weeks
     for (const route of ["semana", "informes", "calendario", "semana"]) {
       await page.goto("/enfoque/" + route);
       await expect(page.getByText(/Total: 2 h/).first()).toBeVisible();
+      if (route === "semana") {
+        await page.getByRole("main").getByText("Estimación y tiempo real", { exact: true }).click();
+        const row = page.getByRole("row", { name: /Informe semanal/ });
+        await expect(row).toContainText("2:30:00");
+        await expect(row).toContainText("+30:00 (+25 %)");
+      }
     }
     await page.goto("/calendario");
     const days = page.getByRole("button", { name: /pendientes, .*completadas/ });

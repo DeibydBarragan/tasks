@@ -1,5 +1,6 @@
 "use client";
-import { useProfileDay } from "@/components/use-today";
+import { isOverdue, afterDeadline } from "@/lib/schedule";
+import { useProfileClock, useProfileDay } from "@/components/use-today";
 import { toast } from "@heroui/react";
 
 import { memo, useState } from "react";
@@ -15,7 +16,7 @@ import { chainIndex } from "@/lib/chains";
 import { useLang } from "@/components/language";
 import { TaskFormModal, TaskListBadge, priorityColor } from "@/features/tasks/task-form-modal";
 import { FocusStartModal } from "@/features/focus/focus-start-modal";
-import { isOverdueISO, shortDateLabel, formatHours } from "@/lib/dates";
+import { shortDateLabel, formatHours } from "@/lib/dates";
 
 const TaskDetailModal = dynamic(
   () => import("@/features/tasks/task-detail-modal").then((m) => m.TaskDetailModal),
@@ -57,8 +58,9 @@ export const TaskCard = memo(function TaskCard({
   const [showPipeline, setShowPipeline] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const today = useProfileDay();
+  const clock = useProfileClock();
   const color = priorityColor(task.priority);
-  const overdue = !done && isOverdueISO(task.due_date, today);
+  const overdue = isOverdue(task, today, clock);
 
   const index = chainIndex(tasks);
   const chain = index.byTask.get(task.id);
@@ -142,6 +144,13 @@ export const TaskCard = memo(function TaskCard({
               >
                 P{task.priority}
               </span>
+              {task.scheduled_date && (
+                <span className="text-[11px] text-muted">
+                  {t.task.scheduledDate} {shortDateLabel(task.scheduled_date, today, lang)}
+                  {task.scheduled_time ? " · " + task.scheduled_time : ""}
+                </span>
+              )}
+              {afterDeadline(task) && <span className="text-[11px] text-danger">{t.task.afterDeadline}</span>}
               {task.due_date && (
                 <span
                   className={`inline-flex items-center gap-1 text-[11px] ${
@@ -149,7 +158,7 @@ export const TaskCard = memo(function TaskCard({
                   }`}
                 >
                   <CalendarDays size={12} />
-                  {shortDateLabel(task.due_date, today, lang)}
+                  {t.task.dueDate} {shortDateLabel(task.due_date, today, lang)}
                   {task.due_time ? ` · ${task.due_time}` : ""}
                 </span>
               )}

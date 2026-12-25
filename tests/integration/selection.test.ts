@@ -31,6 +31,7 @@ it("matches SQL across all orders, statuses, periods, lists, quadrants and text"
             is_important: i % 4 < 2,
             status: i % 3 ? "pending" : "completed",
             completed_at: i % 3 ? null : "2026-12-20T00:00:00Z",
+            scheduled_date: i % 2 ? "2026-12-19" : "2026-12-22",
             due_date: i % 4 ? "2026-12-" + (20 + (i % 4)) : null,
             created_at: i % 2 ? "2026-12-19T00:00:00.000002Z" : "2026-12-19T00:00:00Z",
           }),
@@ -119,11 +120,18 @@ it("keeps the matrix, selectors, moves and continuation private for anonymous cl
     anon.rpc("matrix_pages", { filters: {} }),
     anon.rpc("task_choices", { term: "", include_done: true }),
     anon.rpc("move_relative", {
-      source_id: id, anchor_id: crypto.randomUUID(), place_after: true, sort_mode: "manual",
-      source_version: now, anchor_version: now,
+      source_id: id,
+      anchor_id: crypto.randomUUID(),
+      place_after: true,
+      sort_mode: "manual",
+      source_version: now,
+      anchor_version: now,
     }),
     anon.rpc("advance_focus", {
-      finished: id, completed: now, session_id: crypto.randomUUID(), session_version: 1,
+      finished: id,
+      completed: now,
+      session_id: crypto.randomUUID(),
+      session_version: 1,
     }),
   ]);
   for (const result of results) {

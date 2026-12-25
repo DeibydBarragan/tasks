@@ -1,5 +1,6 @@
 "use client";
-import { useProfileDay } from "@/components/use-today";
+import { isOverdue, afterDeadline } from "@/lib/schedule";
+import { useProfileClock, useProfileDay } from "@/components/use-today";
 import { toast } from "@heroui/react";
 
 import { useEffect, useState, useTransition } from "react";
@@ -25,7 +26,7 @@ import { chainIndex } from "@/lib/chains";
 import { useLang } from "@/components/language";
 import type { Task, TaskList } from "@/lib/types";
 import { deleteReminder, getTaskReminders, unchainTask } from "@/actions/tasks";
-import { isOverdueISO, shortDateLabel, formatHours } from "@/lib/dates";
+import { shortDateLabel, formatHours } from "@/lib/dates";
 
 /** Detalle completo de la tarea: descripción íntegra + checklist interactivo. */
 export function TaskDetailModal({
@@ -54,6 +55,7 @@ export function TaskDetailModal({
   const [isUnchaining, startUnchainTransition] = useTransition();
   const isOpen = open ?? internalOpen;
   const today = useProfileDay();
+  const clock = useProfileClock();
   const items = task.checklist ?? [];
   const doneItems = items.filter((it) => it.done).length;
   const chain = chainIndex(tasks).byTask.get(task.id);
@@ -133,16 +135,23 @@ export function TaskDetailModal({
                   <Flag size={12} />
                   {t.priorities[task.priority]}
                 </span>
+                {task.scheduled_date && (
+                  <span className="text-[11px] text-muted">
+                    {t.task.scheduledDate} {shortDateLabel(task.scheduled_date, today, lang)}
+                    {task.scheduled_time ? " · " + task.scheduled_time : ""}
+                  </span>
+                )}
+                {afterDeadline(task) && (
+                  <span className="text-[11px] text-danger">{t.task.afterDeadline}</span>
+                )}
                 {task.due_date && (
                   <span
                     className={`inline-flex items-center gap-1 text-[11px] ${
-                      task.status !== "completed" && isOverdueISO(task.due_date, today)
-                        ? "text-danger font-semibold"
-                        : "text-muted"
+                      isOverdue(task, today, clock) ? "text-danger font-semibold" : "text-muted"
                     }`}
                   >
                     <CalendarDays size={12} />
-                    {shortDateLabel(task.due_date, today, lang)}
+                    {t.task.dueDate} {shortDateLabel(task.due_date, today, lang)}
                     {task.due_time ? ` · ${task.due_time}` : ""}
                   </span>
                 )}

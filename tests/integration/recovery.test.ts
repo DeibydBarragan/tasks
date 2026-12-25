@@ -83,7 +83,9 @@ it("reads sessions that began before the selected interval", async () => {
     duration_seconds: 7200,
   });
   expect(result.error).toBeNull();
-  expect(await getFocusRange("2024-01-01T05:00:00Z", "2024-01-02T05:00:00Z")).toHaveLength(1);
+  const range = await getFocusRange("2024-01-01T05:00:00Z", "2024-01-02T05:00:00Z");
+  expect(range).toMatchObject([{ lifetime_seconds: 7200 }]);
+  expect((await b.db.rpc("task_focus_totals", { ids: [ids[0]] })).data).toEqual({});
 });
 it("previews, validates, imports atomically, handles retries and re-exports", async () => {
   const snapshot = readBackup(await (await GET()).json());
@@ -121,7 +123,9 @@ it("previews, validates, imports atomically, handles retries and re-exports", as
 
 it("imports legacy v1 without restarting a timer or resending overdue reminders", async () => {
   const snapshot = readBackup(await (await GET()).json());
-  const task = snapshot.tasks[0];
+  const task = { ...snapshot.tasks[0], due_date: "2035-04-01", due_time: "12:00" };
+  for (const key of ["scheduled_date", "scheduled_time", "schedule_source"] as const)
+    Reflect.deleteProperty(task, key);
   const legacy = {
     app: "tasks",
     version: 1,
@@ -148,5 +152,12 @@ it("imports legacy v1 without restarting a timer or resending overdue reminders"
   expect(result.data).toMatchObject({ affected: 1, duplicate: false });
   const restored = readBackup(await (await GET()).json());
   expect(restored.sessions).toHaveLength(snapshot.sessions.length);
-  expect(restored.reminders).toMatchObject([{ sent: true }]);
+  expect(restored.reminders).toMatchObject([{ sent: true, anchor: "absolute" }]);
+  expect(restored.tasks).toContainEqual(
+    expect.objectContaining({
+      scheduled_date: "2035-04-01",
+      scheduled_time: "12:00",
+      schedule_source: "legacy_due",
+    }),
+  );
 });

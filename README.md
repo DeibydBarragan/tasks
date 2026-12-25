@@ -28,6 +28,16 @@ La versión de la fase 1 corresponde a `release/phase-1` y llega hasta la migrac
 
 En Vercel separar las variables de vista previa y producción. Verificar el commit en CI, aplicar el esquema compatible y comprobar con una cuenta de prueba antes de promover a producción desde main. Revisar acceso, búsquedas, escritura, enfoque, descarga y permisos. Para el cron de avisos seguir [cron.sql](supabase/cron.sql). Validar entrega real en un dispositivo suscrito y observar un ciclo diario. Ante errores detener el programador afectado y conservar la cola. Con la papelera activa, evitar volver a una aplicación que elimine definitivamente las tareas.
 
+## Planificación y tiempo registrado
+
+La rama de la fase 4 añade las migraciones `task_schedule`, `reminder_anchor` y `task_focus_totals` después de la última de la fase 3 (`bounded_task_moves`). Antes de migrar, comprobar si hay horas antiguas sin fecha o fuera del formato HH:mm. La restricción de integridad detiene la actualización si encuentra esos datos. Ensayar primero con una copia y revisar el resultado del diagnóstico previo.
+
+En Hoy, Próximos y Calendario, crear una tarea desde una fecha rellena el plan. El vencimiento se elige por separado. La migración copia los plazos existentes al plan con origen `legacy_due`. Una copia sin campos de planificación se importa con esa misma regla. Un plan guardado explícitamente como vacío permanece vacío.
+
+Los avisos antiguos conservan su instante. Un aviso relativo usa la zona del perfil y una anticipación en minutos. Sin hora explícita, la referencia del plan es 09:00 y la del plazo es 23:59. El vencimiento sin hora sigue vigente hasta el fin del día. Al posponer se mueve el plan y se conservan el plazo y sus avisos.
+
+En Enfoque → Semana, desplegar «Estimación y tiempo real». La columna semanal incluye solo la parte de las sesiones cerradas que cae en la semana elegida. La diferencia compara toda la duración cerrada de la tarea con su estimación positiva. El tiempo libre y las sesiones en curso se indican aparte.
+
 ## Recuperación y fechas
 
 En Ajustes se puede confirmar la zona del dispositivo o indicar otra zona IANA. Se usa UTC como alternativa. La racha conserva el día original de cada finalización. Las sesiones se recortan a la ventana del informe y se dividen por medianoches de la zona elegida.

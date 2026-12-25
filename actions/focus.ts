@@ -163,11 +163,11 @@ export async function getFocusRange(fromISO: string, toISO: string) {
   const from = new Date(fromISO).toISOString(),
     to = new Date(toISO).toISOString();
   if (from >= to) throw Error("Invalid period");
-  const rows: unknown[] = [];
+  const rows: { task_id: string | null }[] = [];
   for (;;) {
     const { data, error, count } = await supabase
       .from("focus_sessions")
-      .select("*, tasks(title), task_lists(name, color)", { count: "exact" })
+      .select("*, tasks(title,estimated_hours), task_lists(name, color)", { count: "exact" })
       .eq("user_id", user.id)
       .or("ended_at.is.null,ended_at.gt." + from)
       .lt("started_at", to)
@@ -176,9 +176,15 @@ export async function getFocusRange(fromISO: string, toISO: string) {
       .range(rows.length, rows.length + 199);
     if (error || !data || count === null) throw Error("Focus unavailable");
     rows.push(...data);
-    if (rows.length >= count) return rows;
+    if (rows.length >= count) break;
     if (!data.length) throw Error("Incomplete range");
   }
+  const ids = [...new Set(rows.flatMap((row) => (row.task_id ? [row.task_id] : [])))];
+  if (!ids.length) return rows;
+  const { data, error } = await supabase.rpc("task_focus_totals", { ids });
+  if (error || !data) throw Error("Focus totals unavailable");
+  const totals = z.record(z.string(), z.number().nonnegative()).parse(data);
+  return rows.map((row) => ({ ...row, lifetime_seconds: row.task_id ? (totals[row.task_id] ?? 0) : null }));
 }
 
 export async function advanceFocus(finished: string, completed: string, sessionId: string, revision: number) {

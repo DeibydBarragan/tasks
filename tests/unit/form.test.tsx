@@ -29,7 +29,15 @@ it("locks submit until reminders load, offers retry and ignores late drafts", as
             resolve({
               ok: true,
               error: undefined,
-              data: [{ id: "old", sent: false, remind_at: new Date().toISOString() }],
+              data: [
+                {
+                  id: "old",
+                  anchor: "absolute",
+                  minutes_before: null,
+                  sent: false,
+                  remind_at: new Date().toISOString(),
+                },
+              ],
               affected: 1,
               version: null,
             });

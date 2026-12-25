@@ -1,4 +1,5 @@
 "use client";
+import { EstimateReport } from "./estimate-report";
 import { useFocusRange, RangeErrorMessage } from "@/features/focus/use-range";
 import { focusParts, midnight, localDate, minutesInDay, weekLabel } from "@/lib/time";
 import { addDaysISO } from "@/lib/dates";
@@ -29,7 +30,8 @@ export type FocusSessionRow = {
   ended_at: string | null;
   duration_seconds: number | null;
   note: string | null;
-  tasks: { title: string } | null;
+  lifetime_seconds?: number | null;
+  tasks: { title: string; estimated_hours?: number | null } | null;
   task_lists: { name: string; color: string } | null;
 };
 
@@ -250,6 +252,7 @@ export function FocusWeek({
       </FadeIn>
 
       <FocusTabs />
+      {!loading && !failed && sessions.length > 0 && <EstimateReport sessions={sessions} />}
 
       <FadeIn delay={0.05}>
         <div className="overflow-x-auto custom-scrollbar rounded-2xl border border-border bg-surface w-full max-w-full">

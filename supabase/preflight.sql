@@ -20,3 +20,7 @@ with recursive reachable as (
  select t.id,t.next_task_id from public.tasks t join reachable r on t.id=r.next_task_id
 )
 select id as cycle_candidate from public.tasks t where next_task_id is not null and not exists(select from reachable r where r.id=t.id);
+
+-- Review legacy deadlines before enabling independent schedules. Never infer an absent date.
+select id as invalid_deadline from public.tasks where due_time is not null
+ and (due_date is null or due_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');

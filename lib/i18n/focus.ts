@@ -1,6 +1,12 @@
 export const es = {
   focus: {
     stopError: "No se pudo detener la sesión. Revisa el reloj y vuelve a intentarlo.",
+    comparison: "Estimación y tiempo real",
+    estimated: "Estimación",
+    period: "Semana elegida",
+    lifetime: "Total de la tarea",
+    variance: "Diferencia",
+    provisional: "En curso",
     rangeError: "No se pudieron cargar las sesiones de este periodo.",
     retry: "Reintentar",
     freeTitle: "Enfoque libre",
@@ -54,6 +60,12 @@ export const es = {
 export const en: typeof es = {
   focus: {
     stopError: "Unable to stop the session. Check the timer and try again.",
+    comparison: "Estimated and actual time",
+    estimated: "Estimate",
+    period: "Selected week",
+    lifetime: "Task total",
+    variance: "Difference",
+    provisional: "In progress",
     rangeError: "Could not load sessions for this period.",
     retry: "Retry",
     freeTitle: "Free focus",

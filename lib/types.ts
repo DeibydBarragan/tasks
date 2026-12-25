@@ -34,6 +34,9 @@ export type Task = {
   list_id: string | null;
   title: string;
   description: string | null;
+  scheduled_date?: string | null;
+  scheduled_time?: string | null;
+  schedule_source?: string | null;
   due_date: string | null;      // "YYYY-MM-DD"
   due_time: string | null;      // "HH:mm"
   priority: PriorityLevel;

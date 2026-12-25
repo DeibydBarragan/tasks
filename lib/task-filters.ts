@@ -1,3 +1,4 @@
+import { taskDays } from "./schedule";
 import type { Filters } from "./task-page";
 import type { SortOption, Task } from "@/lib/types";
 import type { Lang } from "@/lib/i18n/dictionaries";
@@ -68,10 +69,10 @@ export function filterByList<T extends { list_id: string | null }>(
 export function selectTasks(tasks: Task[], filters: Filters): Task[] {
   const { from, to, today, quadrant, list = "all", sort = "created_at" } = filters;
   const scoped = filterByList(filterCompleted(tasks, filters.done ?? true), list).filter((task) => {
-    const date = task.due_date;
-    if (from && (!date || date < from)) return false;
-    if (to && (!date || date > to)) return false;
-    if (today && (!date || date > today || (date < today && task.status !== "pending"))) return false;
+    const days = taskDays(task);
+    if ((from || to) && !days.some((day) => (!from || day >= from) && (!to || day <= to))) return false;
+    if (today && !days.some((day) => day === today || (day < today && task.status === "pending")))
+      return false;
     if (!quadrant) return true;
     return (
       quadrant ===

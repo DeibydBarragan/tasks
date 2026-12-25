@@ -1,4 +1,5 @@
 "use client";
+import { taskDays } from "@/lib/schedule";
 
 import { Timer } from "lucide-react";
 
@@ -57,7 +58,7 @@ export function UpcomingClient({
     for (let i = 1; i <= 7; i++) {
       const iso = addDaysISO(today, i);
       const rows = pillScope.filter(
-        (task) => task.due_date === iso && (showCompleted || task.status === "pending"),
+        (task) => taskDays(task).includes(iso) && (showCompleted || task.status === "pending"),
       );
       if (rows.length || !query) out.push({ iso, label: shortDateLabel(iso, today, lang), tasks: rows });
     }
@@ -74,7 +75,10 @@ export function UpcomingClient({
     [days, listId, query],
   );
 
-  const selected = useMemo(() => shownDays.flatMap((day) => day.tasks), [shownDays]);
+  const selected = useMemo(
+    () => [...new Map(shownDays.flatMap((day) => day.tasks).map((task) => [task.id, task])).values()],
+    [shownDays],
+  );
   const selectedIds = useMemo(() => new Set(selected.map((t) => t.id)), [selected]);
   const total = selected.filter((t) => t.status === "pending").length;
   const weekChains = useMemo(
@@ -98,7 +102,7 @@ export function UpcomingClient({
           </div>
           <div className="flex items-center gap-2">
             <ViewSwitch mode={viewMode} onChange={setViewMode} />
-            <TaskFormModal lists={lists} tasks={tasks} defaultDueDate={addDaysISO(today, 1)} />
+            <TaskFormModal lists={lists} tasks={tasks} defaultScheduledDate={addDaysISO(today, 1)} />
           </div>
         </div>
       </FadeIn>

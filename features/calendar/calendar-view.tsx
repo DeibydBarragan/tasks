@@ -1,4 +1,5 @@
 "use client";
+import { taskDays } from "@/lib/schedule";
 
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -54,9 +55,10 @@ export function CalendarView({
   const byDate = useMemo(() => {
     const map = new Map<string, Task[]>();
     for (const task of tasks) {
-      if (!task.due_date) continue;
-      if (!map.has(task.due_date)) map.set(task.due_date, []);
-      map.get(task.due_date)!.push(task);
+      for (const day of taskDays(task)) {
+        if (!map.has(day)) map.set(day, []);
+        map.get(day)!.push(task);
+      }
     }
     return map;
   }, [tasks]);
@@ -207,7 +209,7 @@ export function CalendarView({
               <TaskFormModal
                 lists={lists}
                 tasks={tasks}
-                defaultDueDate={selected}
+                defaultScheduledDate={selected}
                 triggerLabel={`${t.calendar.addOn} ${Number(selected.slice(8, 10))}`}
               />
             </div>

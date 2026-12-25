@@ -306,8 +306,10 @@ export type Database = {
       };
       task_reminders: {
         Row: {
+          anchor: string;
           created_at: string | null;
           id: string;
+          minutes_before: number | null;
           remind_at: string;
           sent: boolean;
           task_id: string;
@@ -315,16 +317,20 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          anchor?: string;
           created_at?: string | null;
           id?: string;
+          minutes_before?: number | null;
           remind_at: string;
           sent?: boolean;
           task_id: string;
           user_id: string;
         };
         Update: {
+          anchor?: string;
           created_at?: string | null;
           id?: string;
+          minutes_before?: number | null;
           remind_at?: string;
           sent?: boolean;
           task_id?: string;
@@ -361,6 +367,9 @@ export type Database = {
           next_task_id: string | null;
           position: number;
           priority: number;
+          schedule_source: string | null;
+          scheduled_date: string | null;
+          scheduled_time: string | null;
           status: string;
           title: string;
           trash_context: Json | null;
@@ -388,6 +397,9 @@ export type Database = {
           next_task_id?: string | null;
           position?: number;
           priority?: number;
+          schedule_source?: string | null;
+          scheduled_date?: string | null;
+          scheduled_time?: string | null;
           status?: string;
           title: string;
           trash_context?: Json | null;
@@ -414,6 +426,9 @@ export type Database = {
           next_task_id?: string | null;
           position?: number;
           priority?: number;
+          schedule_source?: string | null;
+          scheduled_date?: string | null;
+          scheduled_time?: string | null;
           status?: string;
           title?: string;
           trash_context?: Json | null;
@@ -484,6 +499,7 @@ export type Database = {
           sublabel: string;
         }[];
       };
+      task_focus_totals: { Args: { ids: string[] }; Returns: Json };
       task_page: { Args: { cursor_key?: Json; filters: Json; page_size?: number }; Returns: Json };
     };
     Enums: {
