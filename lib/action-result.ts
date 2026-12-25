@@ -15,7 +15,7 @@ export function dbFailure(e: { message: string; code?: string } | null) {
   if (!e || e.code === "P0002") return failure("notFound");
   if (e.code === "42501") return failure("forbidden");
   const result = failure(
-    ["activeFocus","cycle", "conflict", "notFound", "auth"].includes(e.message)
+    ["overlap","blocks","activeFocus","cycle", "conflict", "notFound", "auth"].includes(e.message)
       ? e.message
       : e.code === "23505"
         ? "conflict"

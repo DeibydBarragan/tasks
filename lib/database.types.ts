@@ -40,6 +40,25 @@ export type Database = {
           },
         ];
       };
+      day_capacity: {
+        Row: {
+          day: string;
+          minutes: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          day: string;
+          minutes: number;
+          user_id: string;
+        };
+        Update: {
+          day?: string;
+          minutes?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       export_chunks: {
         Row: {
           content: string;
@@ -122,6 +141,7 @@ export type Database = {
       };
       profiles: {
         Row: {
+          availability: number[];
           created_at: string | null;
           id: string;
           name: string | null;
@@ -132,9 +152,11 @@ export type Database = {
           quiet_start: string | null;
           time_zone: string | null;
           trash_days: number;
+          week_start: number;
         };
         ComputedFields: never;
         Insert: {
+          availability?: number[];
           created_at?: string | null;
           id: string;
           name?: string | null;
@@ -145,8 +167,10 @@ export type Database = {
           quiet_start?: string | null;
           time_zone?: string | null;
           trash_days?: number;
+          week_start?: number;
         };
         Update: {
+          availability?: number[];
           created_at?: string | null;
           id?: string;
           name?: string | null;
@@ -157,6 +181,7 @@ export type Database = {
           quiet_start?: string | null;
           time_zone?: string | null;
           trash_days?: number;
+          week_start?: number;
         };
         Relationships: [];
       };
@@ -452,6 +477,48 @@ export type Database = {
           },
         ];
       };
+      time_blocks: {
+        Row: {
+          ends_at: string;
+          id: string;
+          kind: string;
+          starts_at: string;
+          task_id: string | null;
+          user_id: string;
+          version: number;
+          zone: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ends_at: string;
+          id?: string;
+          kind: string;
+          starts_at: string;
+          task_id?: string | null;
+          user_id: string;
+          version?: number;
+          zone: string;
+        };
+        Update: {
+          ends_at?: string;
+          id?: string;
+          kind?: string;
+          starts_at?: string;
+          task_id?: string | null;
+          user_id?: string;
+          version?: number;
+          zone?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "time_blocks_user_id_task_id_fkey";
+            columns: ["user_id", "task_id"];
+            isOneToOne: false;
+            referencedRelation: "tasks";
+            referencedColumns: ["user_id", "id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -462,6 +529,7 @@ export type Database = {
         Args: { completed: string; finished: string; session_id: string; session_version: number };
         Returns: string;
       };
+      change_block: { Args: { payload: Json }; Returns: string };
       claim_notifications: { Args: { batch?: number }; Returns: Json };
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       finish_notification: { Args: { job: string; outcome: string; ticket: string }; Returns: boolean };
@@ -482,12 +550,17 @@ export type Database = {
         Returns: number;
       };
       order_keys: { Args: { ids: string[] }; Returns: Json };
+      planning_window: { Args: { first_day: string; last_day: string }; Returns: Json };
       prepare_export: { Args: Record<PropertyKey, never>; Returns: Json };
       purge_expired_tasks: { Args: Record<PropertyKey, never>; Returns: number };
       queue_notifications: { Args: Record<PropertyKey, never>; Returns: undefined };
       read_reminders: { Args: { task: string }; Returns: Json };
       recovery_page: { Args: { after_id?: string }; Returns: Json };
       restore_backup: { Args: { payload: Json }; Returns: Json };
+      set_capacity: {
+        Args: { hours_minutes: number[]; override_minutes: number; special: string; week_day: number };
+        Returns: undefined;
+      };
       task_change: { Args: { args: Json; op: string }; Returns: Json };
       task_choices: {
         Args: { after_id?: string; include_done: boolean; term: string };

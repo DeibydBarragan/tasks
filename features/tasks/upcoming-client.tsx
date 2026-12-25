@@ -1,4 +1,5 @@
 "use client";
+import { Capacity, PlannerLink, useCapacity } from "@/features/planning/capacity";
 import { taskDays } from "@/lib/schedule";
 
 import { Timer } from "lucide-react";
@@ -32,6 +33,8 @@ export function UpcomingClient({
 }) {
   const { lang, t } = useLang();
   const today = useProfileDay();
+  const capacityDays = Array.from({ length: 7 }, (_, i) => addDaysISO(today, i + 1));
+  const capacity = useCapacity(capacityDays, initial);
   const tasks = useScopedTasks(initial, serverToday, today, {
     from: addDaysISO(today, 1),
     to: addDaysISO(today, 7),
@@ -101,12 +104,25 @@ export function UpcomingClient({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <PlannerLink day={capacityDays[0]} />
             <ViewSwitch mode={viewMode} onChange={setViewMode} />
             <TaskFormModal lists={lists} tasks={tasks} defaultScheduledDate={addDaysISO(today, 1)} />
           </div>
         </div>
       </FadeIn>
 
+      {capacity ? (
+        <div className="flex overflow-x-auto gap-3 py-2">
+          {capacityDays.map((day) => (
+            <div key={day} className="min-w-28 flex-1">
+              <p className="text-xs font-semibold mb-1">{shortDateLabel(day, today, lang)}</p>
+              <Capacity load={capacity[day]} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted">{capacity === null ? t.focus.rangeError : t.planning.loading}</p>
+      )}
       <FadeIn delay={0.03}>
         <TaskToolbar
           query={query}
@@ -143,8 +159,11 @@ export function UpcomingClient({
         </div>
       ) : (
         shownDays.map((d) => {
-          const dayTotal = d.tasks.reduce((acc, t) => acc + (t.estimated_hours ?? 0), 0);
-          const hasEstimate = d.tasks.some((t) => t.estimated_hours != null);
+          const dayTotal = d.tasks.reduce(
+            (acc, t) => acc + (t.scheduled_date === d.iso ? (t.estimated_hours ?? 0) : 0),
+            0,
+          );
+          const hasEstimate = d.tasks.some((t) => t.scheduled_date === d.iso && t.estimated_hours != null);
           return d.tasks.length === 0 ? null : (
             <section key={d.iso} className="flex flex-col gap-2.5">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground capitalize">

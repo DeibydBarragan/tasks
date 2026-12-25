@@ -17,7 +17,7 @@ export const getUserAndProfile = cache(async () => {
   if (!user) return { supabase, user: null, profile: null };
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("name,time_zone,trash_days")
+    .select("name,time_zone,trash_days,week_start")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw Error("Profile unavailable");
@@ -27,6 +27,7 @@ export const getUserAndProfile = cache(async () => {
     profile: profile
       ? {
           name: profile.name as string | null,
+          weekStart: Number(profile.week_start ?? 1),
           zone: validZone(profile.time_zone),
           hasZone: !!profile.time_zone,
           retention: profile.trash_days as number,

@@ -6,6 +6,10 @@ export function taskSaveError(code: string, t: Dictionary) {
     if (Object.hasOwn(t.validation, field)) return t.validation[field as keyof typeof t.validation];
   }
   switch (code) {
+    case "blocks":
+      return t.planning.noDate;
+    case "overlap":
+      return t.planning.collision;
     case "conflict":
       return t.task.editConflict;
     case "cycle":

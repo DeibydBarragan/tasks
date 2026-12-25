@@ -1,4 +1,5 @@
 "use client";
+import { PlannerLink } from "@/features/planning/capacity";
 import { EstimateReport } from "./estimate-report";
 import { useFocusRange, RangeErrorMessage } from "@/features/focus/use-range";
 import { focusParts, midnight, localDate, minutesInDay, weekLabel } from "@/lib/time";
@@ -251,7 +252,10 @@ export function FocusWeek({
         </div>
       </FadeIn>
 
-      <FocusTabs />
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <FocusTabs />
+        <PlannerLink day={dayKey(days[0])} />
+      </div>
       {!loading && !failed && sessions.length > 0 && <EstimateReport sessions={sessions} />}
 
       <FadeIn delay={0.05}>

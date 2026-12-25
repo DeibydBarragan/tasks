@@ -497,6 +497,15 @@ function TaskDraft({
             />
           </div>
 
+          {snapshot?.schedule_source === "blocks" && (
+            <label className="text-sm">
+              {t.task.scheduledDate}
+              <select name="move_blocks" className="glass-input rounded-xl p-2 w-full">
+                <option value="one">{t.planning.one}</option>
+                <option value="all">{t.planning.all}</option>
+              </select>
+            </label>
+          )}
           {warning && (
             <p role="status" className="text-sm text-danger">
               {t.task.afterDeadline}

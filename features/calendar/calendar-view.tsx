@@ -1,4 +1,5 @@
 "use client";
+import { Capacity, PlannerLink, useCapacity } from "@/features/planning/capacity";
 import { taskDays } from "@/lib/schedule";
 
 import { useMemo, useState } from "react";
@@ -65,6 +66,7 @@ export function CalendarView({
 
   const cells = useMemo(() => monthCells(ym.y, ym.m), [ym]);
 
+  const capacity = useCapacity(cells, initial);
   const monthLabel = monthYearLabel(ym.y, ym.m, lang);
 
   const selectedTasks = useMemo(
@@ -102,6 +104,14 @@ export function CalendarView({
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-balance">{t.calendar.title}</h1>
             <p className="mt-1 text-sm text-muted">{t.calendar.subtitle}</p>
+            <PlannerLink
+              day={
+                cells.includes(today)
+                  ? today
+                  : (cells.find((d) => Number(d.slice(5, 7)) === ym.m + 1) ?? today)
+              }
+            />
+            {capacity === null && <p role="alert">{t.focus.rangeError}</p>}
           </div>
           <span className="flex items-center gap-1">
             <button
@@ -175,6 +185,11 @@ export function CalendarView({
                   >
                     {dayNum}
                   </span>
+                  {capacity?.[iso] && (
+                    <span className="w-full">
+                      <Capacity compact load={capacity[iso]} />
+                    </span>
+                  )}
                   <span className="flex h-2 items-center gap-1">
                     {pending.slice(0, 4).map((task) => (
                       <span
@@ -205,7 +220,9 @@ export function CalendarView({
       >
         {selected && (
           <div className="flex flex-col gap-4">
-            <div className="flex justify-end">
+            {capacity?.[selected] && <Capacity load={capacity[selected]} />}
+            <div className="flex items-center justify-between gap-2">
+              <PlannerLink day={selected} />
               <TaskFormModal
                 lists={lists}
                 tasks={tasks}

@@ -9,7 +9,7 @@ export default async function InformesEnfoquePage() {
 
   return (
     <>
-      <FocusReports zone={profile?.zone ?? "UTC"} lists={lists} />
+      <FocusReports firstDay={profile?.weekStart ?? 1} zone={profile?.zone ?? "UTC"} lists={lists} />
     </>
   );
 }

@@ -3,14 +3,15 @@ import { getTaskLists, getUserAndProfile } from "@/lib/queries";
 import { getFocusRange } from "@/actions/focus";
 import { FocusWeek } from "@/features/focus/focus-week";
 
-import { localDate, monday, midnight } from "@/lib/time";
+import { weekOf } from "@/lib/planning";
+import { localDate, midnight } from "@/lib/time";
 import { addDaysISO } from "@/lib/dates";
 export default async function SemanaPage() {
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect("/login");
   const lists = await getTaskLists();
   const zone = profile?.zone ?? "UTC";
-  const mon = monday(localDate(zone));
+  const mon = weekOf(localDate(zone), profile?.weekStart);
   const monDate = new Date(midnight(mon, zone));
   const nextMon = new Date(midnight(addDaysISO(mon, 7), zone));
   const sessions = (await getFocusRange(monDate.toISOString(), nextMon.toISOString())) as {

@@ -21,6 +21,26 @@ const shape = z
     exportedAt: z.iso.datetime({ offset: true }),
     counts: z.record(z.string(), z.number().int().nonnegative()),
     tasks: z.array(task),
+    blocks: z
+      .array(
+        z
+          .object({
+            id,
+            task_id: reference,
+            kind: z.enum(["work", "break"]),
+            starts_at: instant,
+            ends_at: instant,
+            zone: z.string().min(1),
+          })
+          .passthrough()
+          .refine(
+            (b) => Date.parse(b.ends_at) > Date.parse(b.starts_at) && (b.kind === "work" || !b.task_id),
+          ),
+      )
+      .optional(),
+    capacity: z
+      .array(z.object({ day: z.iso.date(), minutes: z.number().int().min(0).max(1440) }).passthrough())
+      .optional(),
     lists: z.array(z.object({ id, name: z.string().min(1) }).passthrough()),
     sessions: z.array(
       z
@@ -78,6 +98,18 @@ export function readBackup(value: unknown) {
     )
       throw Error("invalid");
   }
+  if (
+    data.blocks &&
+    (data.blocks.length !== data.counts.blocks ||
+      new Set(data.blocks.map((b) => b.id)).size !== data.blocks.length)
+  )
+    throw Error("blocks");
+  if (
+    data.capacity &&
+    (data.capacity.length !== data.counts.capacity ||
+      new Set(data.capacity.map((c) => c.day)).size !== data.capacity.length)
+  )
+    throw Error("capacity");
   const tasks = new Map(data.tasks.map((t) => [t.id, t.next_task_id]));
   const lists = new Set(data.lists.map((l) => l.id));
   const seen = new Set<string>(),
@@ -95,7 +127,7 @@ export function readBackup(value: unknown) {
     }
     for (const k of path) seen.add(k);
   }
-  for (const r of [...data.sessions, ...data.reminders, ...(data.events ?? [])])
+  for (const r of [...data.sessions, ...data.reminders, ...(data.blocks ?? []), ...(data.events ?? [])])
     if (r.task_id && !tasks.has(r.task_id)) throw Error("task");
   for (const s of data.sessions) if (s.list_id && !lists.has(s.list_id)) throw Error("list");
   if (data.version === 2) {

@@ -20,9 +20,9 @@ import type { FocusSessionRow } from "@/features/focus/focus-week";
 type Period = "week" | "month";
 type GroupBy = "list" | "task";
 
-function mondayOf(base: Date): Date {
+function startOfWeek(base: Date, firstDay: number): Date {
   const x = new Date(base);
-  const day = (x.getDay() + 6) % 7;
+  const day = (x.getDay() + 7 - firstDay) % 7;
   x.setDate(x.getDate() - day);
   x.setHours(0, 0, 0, 0);
   return x;
@@ -38,7 +38,15 @@ function dayLabel(d: Date, lang: Lang): string {
   return new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric" }).format(d);
 }
 
-export function FocusReports({ lists, zone }: { lists: TaskList[]; zone: string }) {
+export function FocusReports({
+  lists,
+  zone,
+  firstDay = 1,
+}: {
+  firstDay?: number;
+  lists: TaskList[];
+  zone: string;
+}) {
   const { lang, t } = useLang();
   const { refresh: refreshPill } = useFocus();
   const [period, setPeriod] = useState<Period>("week");
@@ -48,7 +56,7 @@ export function FocusReports({ lists, zone }: { lists: TaskList[]; zone: string 
   const range = useMemo(() => {
     const now = new Date(localDate(zone) + "T12:00:00");
     if (period === "week") {
-      const mon = mondayOf(new Date(now.setDate(now.getDate() + offset * 7)));
+      const mon = startOfWeek(new Date(now.setDate(now.getDate() + offset * 7)), firstDay);
       const end = new Date(mon);
       end.setDate(end.getDate() + 7);
       return { from: mon, to: end };
@@ -56,7 +64,7 @@ export function FocusReports({ lists, zone }: { lists: TaskList[]; zone: string 
     const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
     const end = new Date(now.getFullYear(), now.getMonth() + offset + 1, 1);
     return { from: first, to: end };
-  }, [period, offset, zone]);
+  }, [period, offset, zone, firstDay]);
 
   const start = midnight(toLocalISODate(range.from), zone);
   const finish = midnight(toLocalISODate(range.to), zone);

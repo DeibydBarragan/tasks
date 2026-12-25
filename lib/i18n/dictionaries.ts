@@ -1,3 +1,4 @@
+import * as planning from "./planning";
 import * as common from "./common";
 import * as tasks from "./tasks";
 import * as calendar from "./calendar";
@@ -10,6 +11,7 @@ export const LANG_COOKIE = "tasks-lang";
 
 const es = {
   ...common.es,
+  ...planning.es,
   ...tasks.es,
   ...calendar.es,
   ...chains.es,
@@ -19,6 +21,7 @@ const es = {
 
 const en = {
   ...common.en,
+  ...planning.en,
   ...tasks.en,
   ...calendar.en,
   ...chains.en,

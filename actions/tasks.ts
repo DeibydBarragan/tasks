@@ -39,6 +39,7 @@ function save(fd: FormData, id?: string, link?: { target: string; side: string; 
   if (id && (!fd.get("version") || !checklist)) return failure("conflict");
   return change(id ? "edit" : "create", {
     id: id ?? fd.get("draft_id") ?? undefined,
+    moveAll: fd.get("move_blocks") === "all",
     version: id ? fd.get("version") : undefined,
     reminders,
     task: {
