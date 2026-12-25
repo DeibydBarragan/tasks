@@ -13,16 +13,14 @@ test("plans from estimates, handles overlaps, and shows the same daily capacity 
       .from("profiles")
       .update({ time_zone: "UTC", availability: Array(7).fill(480) })
       .eq("id", user.id);
-    const { error } = await user.db
-      .from("tasks")
-      .insert(
-        [4, 7, 10].map((h, i) => ({
-          user_id: user.id,
-          title: "Plan " + h,
-          estimated_hours: h,
-          scheduled_date: addDaysISO(day, i),
-        })),
-      );
+    const { error } = await user.db.from("tasks").insert(
+      [4, 7, 10].map((h, i) => ({
+        user_id: user.id,
+        title: "Plan " + h,
+        estimated_hours: h,
+        scheduled_date: addDaysISO(day, i),
+      })),
+    );
     expect(error).toBeNull();
     await page.goto("/login");
     await page.locator("[name=email]").fill(user.email);
@@ -61,6 +59,15 @@ test("plans from estimates, handles overlaps, and shows the same daily capacity 
     await expect(main.getByTitle("Plan 4 · 09:00 – 10:30")).toBeVisible();
     await expect(main.getByTitle("Descanso · 10:30 – 11:30")).toBeVisible();
     await page.screenshot({ path: info.outputPath("agenda.png") });
+    const block = main.getByTitle("Plan 4 · 09:00 – 10:30");
+    await block.dragTo(block, { sourcePosition: { x: 25, y: 15 }, targetPosition: { x: 25, y: 35 } });
+    await expect(dialog.locator("[name=time]")).toHaveValue("09:30");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await block.getByTitle("Cambiar duración").dragTo(block, { targetPosition: { x: 25, y: 65 } });
+    await expect(dialog.locator("[name=minutes]")).toHaveValue("60");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     await main.getByRole("button", { name: "Disponibilidad", exact: true }).click();
     await dialog.locator("input[type=date]").fill(day);
     await dialog.locator("[name=hours]").fill("0");

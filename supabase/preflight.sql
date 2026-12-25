@@ -2,7 +2,11 @@
 select user_id,id,started_at,ended_at,duration_seconds
 from public.focus_sessions
 where (ended_at is null and duration_seconds is not null)
- or (ended_at is not null and (ended_at<started_at or duration_seconds is distinct from floor(extract(epoch from ended_at-started_at))))
+ or (ended_at is not null and (ended_at<started_at or duration_seconds is distinct from
+  case when to_jsonb(focus_sessions)?'segments' then
+   (select coalesce(sum(floor(extract(epoch from (p->>'end')::timestamptz-(p->>'start')::timestamptz))),0)
+    from jsonb_array_elements(to_jsonb(focus_sessions)->'segments') p where p->>'kind'='work')
+  else floor(extract(epoch from ended_at-started_at)) end))
  or (ended_at is null and user_id in (select user_id from public.focus_sessions where ended_at is null group by user_id having count(*)>1));
 
 select user_id,next_task_id,count(*) as predecessors from public.tasks

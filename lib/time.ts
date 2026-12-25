@@ -40,7 +40,13 @@ export function weekLabel(date: string, lang: string) {
   }).formatRange(new Date(first.toString()), new Date(first.add({ days: 6 }).toString()));
 }
 
-type Row = { started_at: string; ended_at: string | null; duration_seconds: number | null };
+type Row = {
+  segments?: import("./focus-timer").Segment[];
+  phase_ends?: string | null;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number | null;
+};
 export function focusParts<T extends Row>(
   rows: T[],
   from: number,
@@ -50,24 +56,39 @@ export function focusParts<T extends Row>(
 ) {
   const output: (T & { local_day: string; provisional: boolean })[] = [];
   for (const row of rows) {
-    const original = Date.parse(row.started_at);
-    const end = Math.min(to, row.ended_at ? Date.parse(row.ended_at) : now);
-    let cursor = Math.max(original, from);
-    while (cursor < end) {
-      const day = localDate(zone, cursor);
-      const next = midnight(Temporal.PlainDate.from(day).add({ days: 1 }).toString(), zone);
-      const cut = Math.min(next, end);
-      // Cumulative whole seconds keep the sum across midnight equal to the session duration.
-      const seconds = Math.floor((cut - original) / 1000) - Math.floor((cursor - original) / 1000);
-      output.push({
-        ...row,
-        local_day: day,
-        started_at: new Date(cursor).toISOString(),
-        ended_at: new Date(cut).toISOString(),
-        duration_seconds: seconds,
-        provisional: !row.ended_at,
-      });
-      cursor = cut;
+    for (const part of row.segments ?? [{ kind: "work", start: row.started_at, end: row.ended_at }]) {
+      if (part.kind !== "work") continue;
+      const startInstant = Temporal.Instant.from(part.start);
+      const original = startInstant.epochMilliseconds;
+      const until = part.end
+        ? Date.parse(part.end)
+        : Math.min(now, row.phase_ends ? Date.parse(row.phase_ends) : Infinity);
+      const end = Math.min(to, until);
+      let cursor = Math.max(original, from);
+      while (cursor < end) {
+        const day = localDate(zone, cursor);
+        const next = midnight(Temporal.PlainDate.from(day).add({ days: 1 }).toString(), zone);
+        const cut = Math.min(next, end);
+        // Cumulative whole seconds keep the sum across midnight equal to the session duration.
+        const elapsed = (at: number) =>
+          Math.max(
+            0,
+            Math.floor(startInstant.until(Temporal.Instant.fromEpochMilliseconds(at)).total("seconds")),
+          );
+        const seconds =
+          (cut === until && part.end
+            ? Math.floor(startInstant.until(Temporal.Instant.from(part.end)).total("seconds"))
+            : elapsed(cut)) - elapsed(cursor);
+        output.push({
+          ...row,
+          local_day: day,
+          started_at: new Date(cursor).toISOString(),
+          ended_at: new Date(cut).toISOString(),
+          duration_seconds: seconds,
+          provisional: !row.ended_at,
+        });
+        cursor = cut;
+      }
     }
   }
   return output;

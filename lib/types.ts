@@ -70,6 +70,12 @@ export type Streak = {
 };
 
 export type FocusSession = {
+  segments?: import("./focus-timer").Segment[];
+  mode?: import("./focus-timer").Mode;
+  goal_seconds?: number | null;
+  remaining_seconds?: number | null;
+  phase_ends?: string | null;
+  warning_minutes?: number;
   revision: number;
   id: string;
   user_id: string;

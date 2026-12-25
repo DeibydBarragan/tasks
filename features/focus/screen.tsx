@@ -1,4 +1,5 @@
 "use client";
+import { PhaseControls } from "./phase-controls";
 import { useOptimistic, useTransition } from "react";
 
 import { Timer, Minimize2 } from "lucide-react";
@@ -19,6 +20,7 @@ export function ExpandedFocusView({ active, onMinimize }: { active: ActiveFocus;
         <p className="text-5xl tabular-nums" role="timer">
           <ClockLabel />
         </p>
+        <PhaseControls />
         <button type="button" onClick={onMinimize}>
           {t.focus.minimize}
         </button>
@@ -98,6 +100,7 @@ function FocusedTask({ focusTask, minimizeFocusMode }: { focusTask: Task; minimi
             </div>
           </div>
 
+          <PhaseControls />
           {checklist.length > 0 && (
             <section aria-label={t.focus.taskSteps} className="border-t border-border pt-5 sm:pt-6">
               <div className="mb-3 flex items-center justify-between gap-3 text-sm">

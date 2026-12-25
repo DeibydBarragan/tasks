@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { useFocus } from "./context";
+import { displaySeconds } from "@/lib/focus-timer";
 import { formatElapsed } from "./elapsed";
 
 // Only clock labels subscribe. An inactive or hidden page has no ticking interval.
@@ -38,7 +39,7 @@ export function useElapsed() {
   const start = active?.session.started_at;
   return useSyncExternalStore(
     start ? subscribe : idle,
-    () => (start ? Math.max(0, Math.floor((Date.now() - Date.parse(start)) / 1000)) : 0),
+    () => (active ? displaySeconds(active.session) : 0),
     () => active?.elapsed_seconds ?? 0,
   );
 }

@@ -32,6 +32,9 @@ export function FocusStartModal({
   const { t } = useLang();
   const { refresh, setFocusExpanded } = useFocus();
   const [isOpen, setIsOpen] = useState(false);
+  const [mode, setMode] = useState<import("@/lib/focus-timer").Mode>("clock");
+  const [minutes, setMinutes] = useState("25");
+  const [warning, setWarning] = useState("120");
   const [taskId, setTaskId] = useState<string | null>(defaultTaskId);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
@@ -48,11 +51,14 @@ export function FocusStartModal({
     }
     const fd = new FormData();
     fd.set("task_id", taskId || "");
+    fd.set("mode", mode);
+    fd.set("minutes", mode === "countdown" ? minutes : "25");
+    fd.set("warning", warning);
     startTransition(async () => {
       setError(undefined);
       const res = await startFocus(fd);
       if (res?.error) {
-        setError(t.focus.startFail);
+        setError(mode === "estimate" ? t.timer.noEstimate : t.focus.startFail);
       } else {
         setIsOpen(false);
         await refresh();
@@ -140,6 +146,44 @@ export function FocusStartModal({
             onChange={setTaskId}
             allowClear={true}
           />
+          <label className="text-sm">
+            {t.timer.mode}
+            <select
+              className="glass-input w-full mt-1 rounded-xl p-2"
+              value={mode}
+              onChange={(e) => setMode(e.target.value as typeof mode)}
+            >
+              {(["clock", "25/5", "50/10", "countdown", "estimate"] as const).map((k) => (
+                <option key={k} value={k}>
+                  {t.timer[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {mode === "countdown" && (
+            <label className="text-sm">
+              {t.timer.minutes}
+              <input
+                type="number"
+                min="1"
+                max="1440"
+                className="glass-input mt-1 rounded-xl p-2 w-full"
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+              />
+            </label>
+          )}
+          <label className="text-sm">
+            {t.timer.warning}
+            <input
+              type="number"
+              min="1"
+              max="1440"
+              className="glass-input mt-1 rounded-xl p-2 w-full"
+              value={warning}
+              onChange={(e) => setWarning(e.target.value)}
+            />
+          </label>
           {error && (
             <p aria-live="polite" className="text-xs text-danger">
               {error}

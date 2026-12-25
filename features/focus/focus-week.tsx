@@ -1,4 +1,5 @@
 "use client";
+import { SessionEditor } from "./session-editor";
 import { PlannerLink } from "@/features/planning/capacity";
 import { EstimateReport } from "./estimate-report";
 import { useFocusRange, RangeErrorMessage } from "@/features/focus/use-range";
@@ -24,6 +25,9 @@ import type { Lang } from "@/lib/i18n/dictionaries";
 
 export type FocusSessionRow = {
   provisional?: boolean;
+  revision?: number;
+  segments?: import("@/lib/focus-timer").Segment[];
+  phase_ends?: string | null;
   id: string;
   task_id: string | null;
   list_id: string | null;
@@ -86,7 +90,7 @@ function layoutLanes(arr: FocusSessionRow[], now: number): Map<string, { lane: n
     } else {
       laneEnd[lane] = end;
     }
-    cluster.push({ id: s.id, lane });
+    cluster.push({ id: s.id + s.started_at, lane });
     clusterEnd = Math.max(clusterEnd, end);
   }
   flush();
@@ -338,10 +342,10 @@ export function FocusWeek({
                       const height = Math.max(30, (secs / 3600) * ROW_H - 4);
                       const color = s.task_lists?.color ?? "var(--accent)";
                       const running = s.provisional;
-                      const lay = lanes.get(s.id) ?? { lane: 0, lanes: 1 };
+                      const lay = lanes.get(s.id + s.started_at) ?? { lane: 0, lanes: 1 };
                       return (
                         <button
-                          key={s.id}
+                          key={s.id + s.started_at}
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -393,24 +397,37 @@ export function FocusWeek({
             ? `${new Date(selected.started_at).toLocaleString(lang, { timeZone: zone })} · ${formatElapsed(sessionSecs(selected, now))}`
             : ""
         }
-        maxWidth="sm"
+        maxWidth="lg"
         footer={
-          <ConfirmPopover
-            message={t.all.clearAsk}
-            confirmLabel={t.all.confirm}
-            onConfirm={() => {
-              if (selected) handleDelete(selected.id);
-            }}
-            trigger={
-              <Button size="sm" variant="danger" className="rounded-xl font-semibold">
-                <Trash2 size={14} className="mr-1" />
-                {t.focus.deleteSession}
-              </Button>
-            }
-          />
+          !selected?.provisional && (
+            <ConfirmPopover
+              message={t.all.clearAsk}
+              confirmLabel={t.all.confirm}
+              onConfirm={() => {
+                if (selected) handleDelete(selected.id);
+              }}
+              trigger={
+                <Button size="sm" variant="danger" className="rounded-xl font-semibold">
+                  <Trash2 size={14} className="mr-1" />
+                  {t.focus.deleteSession}
+                </Button>
+              }
+            />
+          )
         }
       >
-        {loading ? (
+        {selected?.segments?.length && !selected.provisional ? (
+          <SessionEditor
+            key={selected.id}
+            row={selected}
+            zone={zone}
+            done={() => {
+              setSelected(null);
+              fetchWeek();
+              refreshPill();
+            }}
+          />
+        ) : loading ? (
           <span className="flex justify-center py-4">
             <Spinner size="sm" color="current" />
           </span>

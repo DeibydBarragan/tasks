@@ -30,13 +30,27 @@ En Vercel separar las variables de vista previa y producción. Verificar el comm
 
 ## Planificación y tiempo registrado
 
-La rama de la fase 4 añade las migraciones `task_schedule`, `reminder_anchor` y `task_focus_totals` después de la última de la fase 3 (`bounded_task_moves`). Antes de migrar, comprobar si hay horas antiguas sin fecha o fuera del formato HH:mm. La restricción de integridad detiene la actualización si encuentra esos datos. Ensayar primero con una copia y revisar el resultado del diagnóstico previo.
+La rama de la fase 4 añade las migraciones `task_schedule`, `reminder_anchor`, `task_focus_totals`, `weekly_planning` y `focus_segments` después de la última de la fase 3 (`bounded_task_moves`). Antes de migrar, comprobar si hay horas antiguas sin fecha o fuera del formato HH:mm. La restricción de integridad detiene la actualización si encuentra esos datos. Ensayar primero con una copia y revisar el resultado del diagnóstico previo.
 
 En Hoy, Próximos y Calendario, crear una tarea desde una fecha rellena el plan. El vencimiento se elige por separado. La migración copia los plazos existentes al plan con origen `legacy_due`. Una copia sin campos de planificación se importa con esa misma regla. Un plan guardado explícitamente como vacío permanece vacío.
 
 Los avisos antiguos conservan su instante. Un aviso relativo usa la zona del perfil y una anticipación en minutos. Sin hora explícita, la referencia del plan es 09:00 y la del plazo es 23:59. El vencimiento sin hora sigue vigente hasta el fin del día. Al posponer se mueve el plan y se conservan el plazo y sus avisos.
 
 En Enfoque → Semana, desplegar «Estimación y tiempo real». La columna semanal incluye solo la parte de las sesiones cerradas que cae en la semana elegida. La diferencia compara toda la duración cerrada de la tarea con su estimación positiva. El tiempo libre y las sesiones en curso se indican aparte.
+
+### Agenda semanal
+
+Abrir «Agenda semanal» desde Próximos, Calendario o Enfoque → Semana. Seleccionar una columna para crear un bloque o elegir «Nuevo bloque». Al elegir una tarea se propone la duración estimada, editable en minutos. El máximo por bloque es de siete días. Para cambiar la hora, arrastrar el bloque. Para ajustar su duración, arrastrar el borde inferior. Ambas acciones abren el formulario de confirmación, también disponible con teclado y en móvil. En caso de solape se puede corregir el horario o confirmarlo.
+
+La vista usa el próximo bloque pendiente como referencia del plan. En el editor de tareas se puede mover ese bloque o todos los pendientes. Los bloques conservan el instante y la zona de creación o modificación. Al cambiar de zona se muestran en el horario del perfil.
+
+«Disponibilidad» permite elegir el primer día de la semana, las horas de cada día y una excepción en la semana visible. El valor inicial es de ocho horas de lunes a viernes. La carga suma los bloques de trabajo y las estimaciones de tareas planificadas sin bloque. En los solapes se contabiliza cada compromiso. El esfuerzo sin distribuir es la parte de las estimaciones que todavía no tiene bloque. Se muestra aparte. La carga es alta desde el 80 % hasta el 100 %. Se indica sobrecarga al superar el 100 %.
+
+### Sesiones y descansos
+
+Desde «Enfocarme» se puede elegir cronómetro, 25/5, 50/10, cuenta regresiva u objetivo basado en la estimación. El aviso de sesión larga se configura en minutos al empezar. Al abrir el reloj aparecen los controles para pausar, reanudar, terminar el tramo, continuar o descartar. Al concluir el descanso, el siguiente tramo de trabajo requiere una acción explícita. La pausa conserva la sesión abierta. Las transiciones se comprueban con la versión de la sesión y se reconcilian al volver a la pestaña.
+
+En Enfoque → Semana, abrir una sesión cerrada para editar la nota, reasignarla, corregir límites o añadir tramos. «Dividir sesión» separa la sesión guardada en dos registros en la hora elegida. Solo se suman tramos de trabajo. Las copias incorporan los bloques, excepciones y tramos. La restauración mantiene la configuración semanal de destino y conserva las excepciones existentes en fechas coincidentes.
 
 ## Recuperación y fechas
 

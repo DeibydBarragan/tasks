@@ -82,6 +82,25 @@ try {
         "1",
       );
       query("delete from tasks where title='dated'");
+    } else if (migration.includes("add column segments jsonb")) {
+      query(
+        "update focus_sessions set ended_at=started_at+interval '2 hours',duration_seconds=7200 where ended_at is not null",
+      );
+      query(migration);
+      assert.equal(
+        query(
+          "select count(*) from focus_sessions where jsonb_array_length(segments)=1 and segments->0->>'kind'='work' and (segments->0->>'start')::timestamptz=started_at and (segments->0->>'end')::timestamptz is not distinct from ended_at",
+        ),
+        "2",
+      );
+      assert.equal(query("select duration_seconds from focus_sessions where ended_at is not null"), "7200");
+      query("update focus_sessions set note='reviewed' where ended_at is not null");
+      assert.equal(
+        query(
+          "select count(*) from tasks_private.focus_history where prior->>'duration_seconds'='7200' and action='UPDATE'",
+        ),
+        "1",
+      );
     } else query(migration);
   }
   assert.equal(query("select title from tasks"), "preserved");

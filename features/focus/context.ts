@@ -7,6 +7,7 @@ type Ctx = {
   active: ActiveFocus | null;
   refresh: () => Promise<void>;
   stopping: boolean;
+  setChangingPhase: (busy: boolean) => void;
   stop: () => Promise<void>;
   focusExpanded: boolean;
   setFocusExpanded: (value: boolean) => void;
@@ -18,6 +19,7 @@ export const FocusCtx = createContext<Ctx>({
   active: null,
   refresh: async () => {},
   stopping: false,
+  setChangingPhase: () => {},
   stop: async () => {},
   focusExpanded: false,
   setFocusExpanded: () => {},

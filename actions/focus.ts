@@ -1,4 +1,5 @@
 "use server";
+import { workSeconds } from "@/lib/focus-timer";
 import { getSessionUser } from "@/lib/queries";
 
 import { revalidatePath } from "next/cache";
@@ -37,6 +38,12 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
   };
   return {
     session: {
+      segments: row.segments,
+      mode: row.mode,
+      goal_seconds: row.goal_seconds,
+      remaining_seconds: row.remaining_seconds,
+      phase_ends: row.phase_ends,
+      warning_minutes: row.warning_minutes,
       id: row.id,
       revision: row.revision,
       user_id: row.user_id,
@@ -52,7 +59,7 @@ export async function getActiveFocusInternal(): Promise<ActiveFocus | null> {
     task_title: row.tasks?.title ?? null,
     list_color: row.task_lists?.color ?? null,
     list_name: row.task_lists?.name ?? null,
-    elapsed_seconds: Math.max(0, Math.floor((Date.now() - new Date(row.started_at).getTime()) / 1000)),
+    elapsed_seconds: workSeconds(row),
   };
 }
 
@@ -76,7 +83,19 @@ async function transition(op: string, task: string | null, expected?: string, ve
 export async function startFocus(formData: FormData) {
   const parsed = uuidOrEmpty.safeParse(String(formData.get("task_id") ?? ""));
   if (!parsed.success) return failure("saveFail");
-  return transition("start", normUuid(parsed.data));
+  const options = z
+    .object({
+      mode: z.enum(["clock", "25/5", "50/10", "countdown", "estimate"]),
+      minutes: z.number().int().min(1).max(1440),
+      warning: z.number().int().min(1).max(1440),
+    })
+    .safeParse({
+      mode: formData.get("mode") ?? "clock",
+      minutes: Number(formData.get("minutes") ?? 25),
+      warning: Number(formData.get("warning") ?? 120),
+    });
+  if (!options.success) return failure("saveFail");
+  return focusCommand("start", { ...options.data, task_id: normUuid(parsed.data) });
 }
 export async function stopFocus(id: string, revision: number) {
   return transition("stop", null, id, revision);
@@ -199,4 +218,41 @@ export async function advanceFocus(finished: string, completed: string, sessionI
   if (error || !data) return "stopFailed";
   revalidateFocus();
   return data as string;
+}
+
+async function focusCommand(command: string, payload: Record<string, unknown>) {
+  const { user, supabase } = await getSessionUser();
+  if (!user) return failure("auth");
+  const { data, error } = await supabase.rpc("focus_control", { command, payload });
+  if (error || !data?.row) return dbFailure(error);
+  if (data.affected) revalidateFocus();
+  return success(data.row as FocusSession, data.affected);
+}
+const identity = { id: z.uuid(), revision: z.number().int().positive() };
+export async function changePhase(op: string, id: string, revision: number) {
+  const input = z
+    .object({ ...identity, op: z.enum(["pause", "resume", "finish", "continue", "tick"]) })
+    .safeParse({ op, id, revision });
+  if (!input.success) return failure("saveFail");
+  return focusCommand(op, { id, revision });
+}
+const instant = z.iso.datetime({ offset: true });
+export async function reviseSession(input: unknown) {
+  const parsed = z
+    .union([
+      z.object({ ...identity, at: instant }),
+      z.object({
+        ...identity,
+        task_id: z.uuid().nullable(),
+        note: z.string().trim().max(500),
+        segments: z
+          .array(
+            z.object({ kind: z.enum(["work", "pause", "ready", "break"]), start: instant, end: instant }),
+          )
+          .min(1),
+      }),
+    ])
+    .safeParse(input);
+  if (!parsed.success) return failure("saveFail");
+  return focusCommand("at" in parsed.data ? "split" : "edit", parsed.data);
 }

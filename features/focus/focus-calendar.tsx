@@ -250,7 +250,7 @@ export function FocusCalendar({
               <p className="text-sm text-muted">{t.focus.noSessions}</p>
             ) : (
               selectedTasks.map((s) => (
-                <div key={s.id} className="flex flex-col gap-1">
+                <div key={s.id + s.started_at} className="flex flex-col gap-1">
                   <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
                     <span
                       className="h-8 w-1.5 rounded-full shrink-0"

@@ -89,38 +89,56 @@ export type Database = {
           created_at: string | null;
           duration_seconds: number | null;
           ended_at: string | null;
+          goal_seconds: number | null;
           id: string;
           list_id: string | null;
+          mode: string;
           note: string | null;
+          phase_ends: string | null;
+          remaining_seconds: number | null;
           revision: number;
+          segments: NonNullable<Json>;
           started_at: string;
           task_id: string | null;
           user_id: string;
+          warning_minutes: number;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string | null;
           duration_seconds?: number | null;
           ended_at?: string | null;
+          goal_seconds?: number | null;
           id?: string;
           list_id?: string | null;
+          mode?: string;
           note?: string | null;
+          phase_ends?: string | null;
+          remaining_seconds?: number | null;
           revision?: number;
+          segments: NonNullable<Json>;
           started_at?: string;
           task_id?: string | null;
           user_id: string;
+          warning_minutes?: number;
         };
         Update: {
           created_at?: string | null;
           duration_seconds?: number | null;
           ended_at?: string | null;
+          goal_seconds?: number | null;
           id?: string;
           list_id?: string | null;
+          mode?: string;
           note?: string | null;
+          phase_ends?: string | null;
+          remaining_seconds?: number | null;
           revision?: number;
+          segments?: NonNullable<Json>;
           started_at?: string;
           task_id?: string | null;
           user_id?: string;
+          warning_minutes?: number;
         };
         Relationships: [
           {
@@ -533,6 +551,7 @@ export type Database = {
       claim_notifications: { Args: { batch?: number }; Returns: Json };
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       finish_notification: { Args: { job: string; outcome: string; ticket: string }; Returns: boolean };
+      focus_control: { Args: { command: string; payload: Json }; Returns: Json };
       focus_transition: {
         Args: { expected?: string; op: string; task?: string; version?: number };
         Returns: Json;

@@ -12,6 +12,8 @@ import { FocusCtx, useFocus } from "@/features/focus/context";
 export { useFocus } from "@/features/focus/context";
 import { ExpandedFocusView } from "@/features/focus/screen";
 
+import { PhaseBoundary } from "./phase-controls";
+import { workSeconds } from "@/lib/focus-timer";
 import { useElapsed } from "./clock";
 import { formatElapsed } from "@/features/focus/elapsed";
 export { formatElapsed } from "@/features/focus/elapsed";
@@ -27,12 +29,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     viewport.current?.scrollTo?.(0, 0);
   }, [pathname]);
-  const activeRef = useRef<ActiveFocus | null>(null);
-
-  useEffect(() => {
-    activeRef.current = active;
-  }, [active]);
-
+  const [changingPhase, setChangingPhase] = useState(false);
   const channel = useRef<BroadcastChannel | null>(null);
   const generation = useRef(0);
   const reconcile = useCallback(async () => {
@@ -80,9 +77,9 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function stop() {
-    if (!activeRef.current || stopping) return;
+    if (!active || stopping || changingPhase) return;
     setStopping(true);
-    const { id, revision } = activeRef.current.session;
+    const { id, revision } = active.session;
     const res = await stopFocus(id, revision).catch(() => ({ error: "network" }));
     setStopping(false);
     if (res?.error) {
@@ -101,7 +98,8 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       value={{
         active,
         refresh,
-        stopping,
+        stopping: stopping || changingPhase,
+        setChangingPhase,
         stop,
         progress,
         setProgress,
@@ -113,6 +111,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         <div ref={viewport} inert={!!active && focusExpanded} className="min-h-0 flex-1 overflow-y-auto">
           {children}
         </div>
+        <PhaseBoundary />
         <FocusPill />
       </div>
       {focusExpanded && active && (
@@ -169,6 +168,20 @@ function FocusPill() {
       >
         <Timer size={15} className="text-muted shrink-0" />
         <span className="text-sm font-bold tabular-nums">{formatElapsed(elapsed)}</span>
+        {active.session.segments?.at(-1)?.kind === "pause" && (
+          <span className="text-xs">{t.timer.paused}</span>
+        )}
+        {active.session.segments?.at(-1)?.kind === "break" && (
+          <span className="text-xs">{t.timer.break}</span>
+        )}
+        {active.session.segments?.at(-1)?.kind === "ready" && (
+          <span className="text-xs">{t.timer.ready}</span>
+        )}
+        {workSeconds(active.session) >= (active.session.warning_minutes ?? 120) * 60 && (
+          <span className="text-danger" title={t.timer.long} aria-label={t.timer.long}>
+            !
+          </span>
+        )}
         {active.task_title && (
           <span className="max-w-[140px] truncate text-xs text-muted">{active.task_title}</span>
         )}
